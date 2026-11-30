@@ -1,4 +1,4 @@
-﻿@model SistemaChotaExpress.Models.Encomienda
+@model SistemaChotaExpress.Models.Encomienda
 @{
     ViewData["Title"] = "Detalle Encomienda";
     var badgeColor = Model.Estado switch {
@@ -27,7 +27,7 @@
 
             @if (puedeModificar)
             {
-                @* Editar solo en estado Registrado *@
+                
                 @if (Model.Estado == "Registrado")
                 {
                     <a asp-action="Editar" asp-route-id="@Model.Id_Encomienda" class="btn btn-outline-warning btn-sm fw-bold">
@@ -35,8 +35,7 @@
                     </a>
                 }
 
-                @* Botones de cambio de estado *@
-                @if (Model.Estado == "Registrado")
+@if (Model.Estado == "Registrado")
                 {
                     <form asp-action="CambiarEstado" method="post" class="m-0 d-inline">
                         @Html.AntiForgeryToken()
@@ -102,7 +101,6 @@
     </div>
 }
 
-<!-- LÍNEA DE TIEMPO DEL ESTADO -->
 @{
     var estados = new[] { "Registrado", "En transito", "Entregado" };
     int estadoIdx = Array.IndexOf(estados, Model.Estado);
@@ -145,9 +143,8 @@
     </div>
 </div>
 
-<!-- COMPROBANTE (imprimible) -->
 <div class="card bg-dark border-glass" id="comprobante">
-    <!-- Encabezado -->
+    
     <div class="card-body pb-0">
         <div class="row align-items-center mb-3">
             <div class="col-auto">
@@ -170,8 +167,7 @@
     <div class="card-body pt-2">
         <div class="row g-4">
 
-            <!-- Remitente -->
-            <div class="col-md-6">
+<div class="col-md-6">
                 <div class="p-3 rounded" style="background:rgba(255,165,0,0.08); border:1px solid rgba(255,165,0,0.3)">
                     <h6 class="text-warning mb-3"><i class="fa-solid fa-user me-2"></i>Remitente</h6>
                     <p class="mb-1 text-white fw-semibold">@Model.NombreRemitente</p>
@@ -184,8 +180,7 @@
                 </div>
             </div>
 
-            <!-- Destinatario -->
-            <div class="col-md-6">
+<div class="col-md-6">
                 <div class="p-3 rounded" style="background:rgba(13,202,240,0.08); border:1px solid rgba(13,202,240,0.3)">
                     <h6 class="text-info mb-3"><i class="fa-solid fa-user-check me-2"></i>Destinatario</h6>
                     <p class="mb-1 text-white fw-semibold">@Model.NombreDestinatario</p>
@@ -198,8 +193,7 @@
                 </div>
             </div>
 
-            <!-- Detalle del paquete, pago y seguridad -->
-            <div class="col-12">
+<div class="col-12">
                 <div class="card bg-secondary border-0">
                     <div class="card-body">
                         <div class="row g-3">
@@ -256,8 +250,7 @@
                 </div>
             </div>
 
-            <!-- Fechas y registro -->
-            <div class="col-12">
+<div class="col-12">
                 <div class="row text-center">
                     <div class="col-md-4">
                         <small class="text-muted d-block">Fecha de registro</small>

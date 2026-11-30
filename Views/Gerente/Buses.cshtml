@@ -1,4 +1,4 @@
-﻿@model IEnumerable<SistemaChotaExpress.Models.Bus>
+@model IEnumerable<SistemaChotaExpress.Models.Bus>
 @{
     ViewData["Title"] = "Gestión de Buses";
 }
@@ -13,7 +13,7 @@
 <partial name="_AlertMessages" />
 
 <div class="row g-4">
-    <!-- List Buses -->
+    
     <div class="col-md-8">
         <div class="card bg-dark text-white border-glass p-4">
             <h5 class="fw-bold mb-3">Flota Registrada</h5>
@@ -71,8 +71,7 @@
         </div>
     </div>
 
-    <!-- Create Bus Form -->
-    <div class="col-md-4">
+<div class="col-md-4">
         <div class="card bg-dark text-white border-glass p-4">
             <h5 class="fw-bold mb-3">Registrar Nuevo Vehículo</h5>
             <form asp-action="CrearBus" method="post">

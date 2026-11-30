@@ -7,12 +7,10 @@ using SistemaChotaExpress.Data;
 using SistemaChotaExpress.Models;
 using SistemaChotaExpress.Services;
 
-// Habilitar compatibilidad universal de DateTime (Local / Unspecified) en PostgreSQL
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Soporte para Proxy Inverso (Railway, Cloudflare Tunnel, ngrok, etc.)
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.All;
@@ -20,7 +18,6 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownProxies.Clear();
 });
 
-// Configuracion de Antiforgery para permitir navegacion por tunel HTTPS y localhost
 builder.Services.AddAntiforgery(options =>
 {
     options.Cookie.SameSite = SameSiteMode.Lax;
@@ -28,7 +25,6 @@ builder.Services.AddAntiforgery(options =>
     options.Cookie.HttpOnly = true;
 });
 
-// 1. FILTRO ANTI-CACHE GLOBAL (Evita el boton atras tras Logout)
 builder.Services.AddControllersWithViews(options =>
 {
     options.Filters.Add(new ResponseCacheAttribute
@@ -38,11 +34,9 @@ builder.Services.AddControllersWithViews(options =>
     });
 });
 
-// 2. REGISTRAR CONEXION EF CORE (PostgreSQL en Railway o SQL Server en Local)
 string? discoveredPostgres = null;
 try
 {
-    // 1. Buscar cualquier variable que tenga URI de postgres
     foreach (System.Collections.DictionaryEntry env in Environment.GetEnvironmentVariables())
     {
         string val = env.Value?.ToString()?.Trim() ?? "";
@@ -54,7 +48,6 @@ try
         }
     }
 
-    // 2. Si Railway proveyo variables individuales (PGHOST, PGPORT, PGDATABASE, PGUSER, PGPASSWORD)
     if (string.IsNullOrWhiteSpace(discoveredPostgres))
     {
         var pgHost = Environment.GetEnvironmentVariable("PGHOST") ?? Environment.GetEnvironmentVariable("POSTGRES_HOST");
@@ -118,7 +111,7 @@ if (isPostgres && (rawConn.StartsWith("postgres://", StringComparison.OrdinalIgn
         };
         finalConn = csb.ConnectionString;
     }
-    catch { /* Mantener rawConn si falla el parseo */ }
+    catch {  }
 }
 
 builder.Services.AddDbContext<AppDbContext>(options =>
@@ -143,7 +136,6 @@ builder.Services.AddHttpClient();
 builder.Services.AddScoped<IDocumentLookupService, DocumentLookupService>();
 builder.Services.AddScoped<SunatService>();
 
-// 3. REGISTRAR SESIONES EN MEMORIA
 builder.Services.AddDistributedMemoryCache();
 builder.Services.AddSession(options =>
 {
@@ -154,7 +146,6 @@ builder.Services.AddSession(options =>
     options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
 });
 
-// 4. ESQUEMA DE SEGURIDAD POR COOKIES MANUALES
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
@@ -167,13 +158,11 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.SlidingExpiration = true;
     });
 
-// Configurar el puerto desde la variable PORT de Railway (o 8080 por defecto)
 var port = Environment.GetEnvironmentVariable("PORT") ?? "8080";
 builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
 
 var app = builder.Build();
 
-// Aplicar cabeceras de proxy inverso de inmediato
 app.UseForwardedHeaders();
 
 if (!app.Environment.IsDevelopment())
@@ -184,7 +173,6 @@ if (!app.Environment.IsDevelopment())
 app.UseStaticFiles();
 app.UseRouting();
 
-// Orden obligatorio de Middleware
 app.UseSession();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -193,7 +181,6 @@ app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Login}/{action=Login}/{id?}");
 
-// Inicializacion automatica de la base de datos y datos semilla
 using (var scope = app.Services.CreateScope())
 {
     var services = scope.ServiceProvider;
@@ -201,10 +188,8 @@ using (var scope = app.Services.CreateScope())
     {
         var context = services.GetRequiredService<AppDbContext>();
 
-        // EnsureCreated crea todas las tablas y columnas del modelo actual en PostgreSQL
         context.Database.EnsureCreated();
 
-        // Asegurar tablas y columnas según el motor de base de datos activo
         try
         {
             if (isPostgres)
@@ -288,7 +273,6 @@ using (var scope = app.Services.CreateScope())
             logger.LogWarning(exTable, "Aviso verificando/creando tablas y columnas de base de datos");
         }
 
-        // Asegurar salidas en segundo plano sin bloquear el arranque del servidor web
         _ = Task.Run(async () =>
         {
             try

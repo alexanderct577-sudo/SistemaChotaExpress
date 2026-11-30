@@ -1,4 +1,4 @@
-/* Styles for Ticket and Invoice Viewer (Venta & Encomienda) */
+
 * { box-sizing: border-box; }
 
 body.ticket-viewer-body {
@@ -13,7 +13,6 @@ body.ticket-viewer-body {
     min-height: 100vh;
 }
 
-/* Toolbar Superior */
 .actions-panel {
     width: 100%;
     max-width: 820px;

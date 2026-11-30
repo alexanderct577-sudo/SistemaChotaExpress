@@ -1,4 +1,4 @@
-﻿@model SistemaChotaExpress.Models.Viaje
+@model SistemaChotaExpress.Models.Viaje
 @{
     Layout = null;
     var ventas = ViewBag.VentasActivas as List<SistemaChotaExpress.Models.Venta> ?? new List<SistemaChotaExpress.Models.Venta>();
@@ -913,7 +913,6 @@
                         }
                     }
 
-                    // Descargar también el archivo PNG en la carpeta de Descargas
                     const urlBlob = URL.createObjectURL(blob);
                     const link = document.createElement('a');
                     link.href = urlBlob;
@@ -922,10 +921,8 @@
                     link.click();
                     document.body.removeChild(link);
 
-                    // Abrir WhatsApp Web
                     window.open("https://web.whatsapp.com/", "_blank");
 
-                    // Mostrar aviso modal informativo
                     const modalExistente = document.getElementById('modalFotoWhatsApp');
                     if (modalExistente) modalExistente.remove();
 

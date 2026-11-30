@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
     <meta  charset="utf-8">
@@ -64,7 +64,7 @@
 
                             @if (!isInicio)
                             {
-                                <!-- Pasajes -->
+                                
                                 <li class="nav-item">
                                     <a class="nav-link nav-link-custom @(currentCtrl == "Venta" && currentAct == "BuscarViajes" ? "active" : "")" asp-controller="Venta" asp-action="BuscarViajes" id="navLinkVenderPasajes" aria-label="Principal Vender Pasajes">
                                         <i class="fa-solid fa-cart-shopping me-1" aria-hidden="true"></i> Vender Pasajes
@@ -81,8 +81,7 @@
                                     </a>
                                 </li>
 
-                                <!-- Encomiendas (Igual que pasajes) -->
-                                <li class="nav-item">
+<li class="nav-item">
                                     <a class="nav-link nav-link-custom @(currentCtrl == "Encomienda" && currentAct == "Registrar" ? "active" : "")" asp-controller="Encomienda" asp-action="Registrar">
                                         <i class="fa-solid fa-box me-1"></i> Registrar encomiendas
                                     </a>
@@ -119,8 +118,7 @@
                                 <span class="badge bg-secondary fs-9">@userRole</span>
                             </div>
 
-                            <!-- Botón Oscuro / Claro Súper Visible -->
-                            <button id="btnToggleTema" onclick="toggleTema()" title="Cambiar a Modo Claro / Oscuro"
+<button id="btnToggleTema" onclick="toggleTema()" title="Cambiar a Modo Claro / Oscuro"
                                     type="button"
                                     class="theme-toggle-btn">
                                 <span id="iconTema">🌙</span>
@@ -135,7 +133,7 @@
                         }
                         else
                         {
-                            <!-- Botón de tema para visitantes / login -->
+                            
                             <button id="btnToggleTema" onclick="toggleTema()" title="Cambiar a Modo Claro / Oscuro"
                                     type="button"
                                     class="theme-toggle-btn">

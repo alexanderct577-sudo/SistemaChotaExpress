@@ -25,7 +25,6 @@ namespace SistemaChotaExpress.Controllers
             return View();
         }
 
-        // ACCIÓN 1: Inicio de sesión exclusivo para el Gerente Fijo
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> LoginGerente(string Email, string Password)
@@ -51,7 +50,6 @@ namespace SistemaChotaExpress.Controllers
             return View("Login");
         }
 
-        // ACCIÓN 2: Inicio de sesión para los Vendedores desde la Base de Datos
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> LoginVendedor(LoginVM modelo)
@@ -61,7 +59,6 @@ namespace SistemaChotaExpress.Controllers
                 var emailClean = modelo.Email?.Trim().ToLower();
                 var passwordClean = modelo.Password;
 
-                // Si el gerente ingresa por este formulario, también se le permite el acceso
                 if (emailClean == "gerente@chotaexpress.com" && passwordClean == "gerente123")
                 {
                     var claims = new List<Claim>
@@ -126,7 +123,6 @@ namespace SistemaChotaExpress.Controllers
             return View();
         }
 
-        // Redirige al dashboard según el rol del usuario autenticado
         private IActionResult RedirectToDashboard()
         {
             if (User.IsInRole("Gerente"))

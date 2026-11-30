@@ -1,4 +1,4 @@
-﻿@model SistemaChotaExpress.Models.ProformaViaje
+@model SistemaChotaExpress.Models.ProformaViaje
 @{
     Layout = null;
 }
@@ -56,8 +56,7 @@
             font-size: 13px;
         }
 
-        /* Hoja A4 */
-        .page-a4 {
+.page-a4 {
             width: 210mm;
             min-height: 297mm;
             margin: 20px auto;
@@ -114,8 +113,7 @@
             font-family: monospace;
         }
 
-        /* Secciones */
-        .section-title {
+.section-title {
             font-size: 12px;
             font-weight: 800;
             text-transform: uppercase;
@@ -158,8 +156,7 @@
             font-weight: 600;
         }
 
-        /* Tabla de cotización */
-        .table-quote {
+.table-quote {
             width: 100%;
             border-collapse: collapse;
             margin: 15px 0 20px;
@@ -207,8 +204,7 @@
             color: #c2410c;
         }
 
-        /* Beneficios y condiciones */
-        .conditions-box {
+.conditions-box {
             background: #f8fafc;
             border: 1px solid #cbd5e1;
             border-radius: 8px;
@@ -222,8 +218,7 @@
             margin-top: 6px;
         }
 
-        /* Firmas */
-        .signatures-grid {
+.signatures-grid {
             display: grid;
             grid-template-columns: 1fr 1fr;
             gap: 60px;
@@ -252,8 +247,7 @@
 </head>
 <body>
 
-    <!-- BARRA DE ACCIÓN NO IMPRIMIBLE -->
-    <div class="no-print-bar">
+<div class="no-print-bar">
         <div>
             <strong>Tours Chota Express S.A.C.</strong> — Proforma de Viaje Oficial
         </div>
@@ -263,10 +257,9 @@
         </div>
     </div>
 
-    <!-- HOJA A4 OFICIAL -->
-    <div class="page-a4">
+<div class="page-a4">
         <div>
-            <!-- ENCABEZADO -->
+            
             <div class="header-grid">
                 <div class="logo-box">
                     <img  src="~/img/logo_chota.jpg" alt="Tours Chota Express">
@@ -285,8 +278,7 @@
                 </div>
             </div>
 
-            <!-- DATOS DEL CLIENTE -->
-            <div class="section-title">
+<div class="section-title">
                 <span>1. Información del Cliente / Solicitante</span>
                 <span>Validez: @Model.ValidezDias días</span>
             </div>
@@ -305,8 +297,7 @@
                 </div>
             </div>
 
-            <!-- DETALLES DEL ITINERARIO -->
-            <div class="section-title">
+<div class="section-title">
                 <span>2. Itinerario & Datos del Viaje</span>
                 <span>Estado: @Model.Estado</span>
             </div>
@@ -327,8 +318,7 @@
                 </div>
             </div>
 
-            <!-- TABLA DE COTIZACIÓN -->
-            <div class="section-title">
+<div class="section-title">
                 <span>3. Detalle de la Cotización</span>
             </div>
             <table class="table-quote">
@@ -361,8 +351,7 @@
                 </tbody>
             </table>
 
-            <!-- TOTAL -->
-            <div class="total-box">
+<div class="total-box">
                 <div class="total-card">
                     <div class="total-label">Importe Total Cotizado</div>
                     <div class="total-amount">S/ @Model.PrecioTotal.ToString("N2")</div>
@@ -370,8 +359,7 @@
                 </div>
             </div>
 
-            <!-- TÉRMINOS Y CONDICIONES -->
-            <div class="conditions-box">
+<div class="conditions-box">
                 <strong>Condiciones y Beneficios Incluidos:</strong>
                 <ul>
                     <li>Flota oficial de combis Toyota HiAce en perfecto estado mecánico con confort para pasajeros.</li>
@@ -389,8 +377,7 @@
             </div>
         </div>
 
-        <!-- FIRMAS -->
-        <div>
+<div>
             <div class="signatures-grid">
                 <div>
                     <div style="height: 45px;"></div>

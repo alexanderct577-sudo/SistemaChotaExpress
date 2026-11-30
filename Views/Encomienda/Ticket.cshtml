@@ -1,4 +1,4 @@
-﻿@model SistemaChotaExpress.Models.Encomienda
+@model SistemaChotaExpress.Models.Encomienda
 @{
     Layout = null;
     string rucEmisor = "20600308883";
@@ -77,16 +77,14 @@
         .btn-back { background: #374151; color: #e5e7eb; }
         .btn-new { background: #f59e0b; color: #000; }
 
-        /* Contenedor del Comprobante */
-        .voucher-wrapper {
+.voucher-wrapper {
             display: flex;
             flex-direction: column;
             align-items: center;
             width: 100%;
         }
 
-        /* ===== ESTILO 1: TICKET TÉRMICO 80mm ===== */
-        .thermal-ticket {
+.thermal-ticket {
             width: 80mm;
             background: #ffffff;
             padding: 6mm 4mm;
@@ -188,8 +186,7 @@
             line-height: 1.25;
         }
 
-        /* ===== ESTILO 2: FORMATO A4 / OFICIAL ===== */
-        .a4-voucher {
+.a4-voucher {
             width: 210mm;
             min-height: 297mm;
             background: #ffffff;
@@ -321,8 +318,7 @@
             border-top: 2px solid #0f172a;
         }
 
-        /* ===== MODO IMPRESIÓN ===== */
-        @@media print {
+@@media print {
             body {
                 background: #ffffff !important;
                 padding: 0 !important;
@@ -351,8 +347,7 @@
 </head>
 <body onload="@(esNuevo ? "autoImprimir()" : "")">
 
-    <!-- TOOLBAR SUPERIOR -->
-    <div class="actions-panel no-print">
+<div class="actions-panel no-print">
         <div class="actions-title">
             <i class="fa-solid fa-box text-warning"></i>
             <span>Comprobante de Encomienda: <strong style="color: #f37021;">@numeroDoc</strong> (@Model.CodigoSeguimiento)</span>
@@ -386,14 +381,10 @@
         </div>
     </div>
 
-    <!-- WRAPPER COMPROBANTE -->
-    <div class="voucher-wrapper">
+<div class="voucher-wrapper">
 
-        <!-- ========================================================= -->
-        <!-- FORMATO 1: TICKET TÉRMICO DE 80MM (DEFAULT PARA IMPRESORA)-->
-        <!-- ========================================================= -->
-        <div class="thermal-ticket" id="thermalTicketArea" style="display: @(formato == "a4" ? "none" : "block");">
-            <!-- ENCABEZADO -->
+<div class="thermal-ticket" id="thermalTicketArea" style="display: @(formato == "a4" ? "none" : "block");">
+            
             <div class="t-center">
                 <div class="t-header-logo">CHOTA EXPRESS</div>
                 <div class="t-company-name">@razonSocialEmisor</div>
@@ -401,8 +392,7 @@
                 <div class="t-company-sub">Central de Encomiendas: 948 211 532 / 941 931 014</div>
             </div>
 
-            <!-- CUADRO SUNAT -->
-            <div class="t-sunat-box">
+<div class="t-sunat-box">
                 <div class="t-bold" style="font-size: 11px;">R.U.C. @rucEmisor</div>
                 <div class="t-doc-title">@tituloDoc</div>
                 <div class="t-doc-num">N° @numeroDoc</div>
@@ -417,8 +407,7 @@
                 <span>@Model.FechaRegistro.ToString("dd/MM/yyyy HH:mm")</span>
             </div>
 
-            <!-- RUTA -->
-            <div class="t-route-banner">
+<div class="t-route-banner">
                 @(Model.ObjetoRuta?.Origen ?? "CHOTA") ➔ @(Model.ObjetoRuta?.Destino ?? "DESTINO")
             </div>
 
@@ -439,8 +428,7 @@
 
             <div class="t-divider"></div>
 
-            <!-- REMITENTE -->
-            <div class="t-bold" style="font-size: 10px; color: #222;">DATOS DEL REMITENTE (ENVÍA):</div>
+<div class="t-bold" style="font-size: 10px; color: #222;">DATOS DEL REMITENTE (ENVÍA):</div>
             <div class="t-bold t-uppercase" style="font-size: 11px;">@Model.NombreRemitente</div>
             @if (!string.IsNullOrWhiteSpace(Model.RucRemitente))
             {
@@ -457,8 +445,7 @@
 
             <div class="t-divider"></div>
 
-            <!-- DESTINATARIO -->
-            <div class="t-bold" style="font-size: 10px; color: #222;">DATOS DEL DESTINATARIO (RECIBE):</div>
+<div class="t-bold" style="font-size: 10px; color: #222;">DATOS DEL DESTINATARIO (RECIBE):</div>
             <div class="t-bold t-uppercase" style="font-size: 11px;">@Model.NombreDestinatario</div>
             @if (!string.IsNullOrWhiteSpace(Model.DniDestinatario))
             {
@@ -475,8 +462,7 @@
 
             <div class="t-divider"></div>
 
-            <!-- DETALLE DEL PAQUETE -->
-            <div class="t-bold" style="font-size: 10px; color: #222;">DETALLE DE LA CARGA / ENCOMIENDA:</div>
+<div class="t-bold" style="font-size: 10px; color: #222;">DETALLE DE LA CARGA / ENCOMIENDA:</div>
             <div style="font-size: 11px; margin: 2px 0;">@Model.Descripcion</div>
             <div class="t-row">
                 <span class="t-row-label">PESO REGISTRADO:</span>
@@ -493,8 +479,7 @@
 
             <div class="t-divider"></div>
 
-            <!-- TOTALES -->
-            @if (esFactura)
+@if (esFactura)
             {
                 <div class="t-row">
                     <span>OP. GRAVADA:</span>
@@ -514,8 +499,7 @@
                 <span class="t-bold t-uppercase">@Model.MetodoPago</span>
             </div>
 
-            <!-- CLAVE DE RECOJO / SEGURIDAD -->
-            @if (!string.IsNullOrWhiteSpace(Model.ClaveEnvio))
+@if (!string.IsNullOrWhiteSpace(Model.ClaveEnvio))
             {
                 <div class="t-clave-box">
                     <div class="t-bold" style="font-size: 9.5px; text-transform: uppercase;">🔒 CLAVE SECRETA DE RECOJO:</div>
@@ -524,18 +508,15 @@
                 </div>
             }
 
-            <!-- CÓDIGO DE BARRAS -->
-            <div class="t-barcode-container">
+<div class="t-barcode-container">
                 <svg id="barcodeThermal"></svg>
             </div>
 
-            <!-- CÓDIGO QR -->
-            <div class="t-qr-container">
+<div class="t-qr-container">
                 <div id="qrcodeThermal"></div>
             </div>
 
-            <!-- FOOTER LEGAL -->
-            <div class="t-footer">
+<div class="t-footer">
                 <div>Atendido por: <strong>@(Model.UsuarioRegistro?.Name ?? "Ventanilla Chota Express")</strong></div>
                 <div class="t-bold" style="margin-top: 3px;">¡Gracias por su preferencia!</div>
                 <div style="margin-top: 2px;">Rastree su paquete en www.chotaexpress.com con el código <strong>@Model.CodigoSeguimiento</strong></div>
@@ -547,11 +528,8 @@
             <div style="margin-top: 15px; text-align: center; color: #fff;">.</div>
         </div>
 
-        <!-- ========================================================= -->
-        <!-- FORMATO 2: COMPROBANTE OFICIAL A4 / HOJA COMPLETA        -->
-        <!-- ========================================================= -->
-        <div class="a4-voucher" id="a4VoucherArea" style="display: @(formato == "a4" ? "block" : "none");">
-            <!-- HEADER A4 -->
+<div class="a4-voucher" id="a4VoucherArea" style="display: @(formato == "a4" ? "block" : "none");">
+            
             <div class="a4-header">
                 <div class="a4-company-info">
                     <h1>TOURS CHOTA EXPRESS</h1>
@@ -568,9 +546,8 @@
                 </div>
             </div>
 
-            <!-- GRID INFO REMITENTE & DESTINATARIO -->
-            <div class="a4-grid-info">
-                <!-- Remitente -->
+<div class="a4-grid-info">
+                
                 <div class="a4-card">
                     <div class="a4-card-title"><i class="fa-solid fa-user me-1"></i> Remitente (Quien Envía)</div>
                     <div class="a4-card-row">
@@ -600,8 +577,7 @@
                     }
                 </div>
 
-                <!-- Destinatario -->
-                <div class="a4-card">
+<div class="a4-card">
                     <div class="a4-card-title"><i class="fa-solid fa-user-check me-1"></i> Destinatario (Quien Recibe)</div>
                     <div class="a4-card-row">
                         <span class="text-muted">Nombre Completo:</span>
@@ -631,8 +607,7 @@
                 </div>
             </div>
 
-            <!-- TRAYECTO Y TRASLADO -->
-            <div class="a4-route-box">
+<div class="a4-route-box">
                 <div>
                     <span style="font-size: 11px; color: #64748b; font-weight: 700; text-transform: uppercase;">Trayecto de Carga:</span>
                     <div style="font-size: 16px; font-weight: 900; color: #0f172a;">
@@ -662,8 +637,7 @@
                 }
             </div>
 
-            <!-- TABLA DE DETALLE -->
-            <table class="a4-table">
+<table class="a4-table">
                 <thead>
                     <tr>
                         <th style="width: 60px; text-align: center;">Item</th>
@@ -691,9 +665,8 @@
                 </tbody>
             </table>
 
-            <!-- TOTALES Y SEGURIDAD -->
-            <div class="a4-totals-section">
-                <!-- Caja de Clave de Seguridad -->
+<div class="a4-totals-section">
+                
                 @if (!string.IsNullOrWhiteSpace(Model.ClaveEnvio))
                 {
                     <div class="a4-security-box">
@@ -711,8 +684,7 @@
                     <div></div>
                 }
 
-                <!-- Tabla de Totales -->
-                <table class="a4-totals-table">
+<table class="a4-totals-table">
                     <thead>
                         <tr style="position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0;">
                             <th scope="col">Concepto</th>
@@ -743,8 +715,7 @@
                 </table>
             </div>
 
-            <!-- CÓDIGO DE BARRAS & QR A4 -->
-            <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #e2e8f0; padding-top: 12px; margin-top: 10px;">
+<div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #e2e8f0; padding-top: 12px; margin-top: 10px;">
                 <div style="text-align: left;">
                     <svg id="barcodeA4"></svg>
                 </div>
@@ -758,8 +729,7 @@
                 </div>
             </div>
 
-            <!-- AGENCIA DIRECTORY -->
-            <div style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed #cbd5e1; font-size: 9.5px; color: #64748b;">
+<div style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed #cbd5e1; font-size: 9.5px; color: #64748b;">
                 <strong>Nuestras Agencias:</strong>
                 Chota (Jr. José Arana 290 - 948 211 532) | Chiclayo (Calle Agricultura 210 - 941 931 014) |
                 Cutervo (Jr. 22 de Octubre 1713 - 954 956 993) | Cajamarca (Jr. Angamos 970 - 951 314 266)
@@ -769,11 +739,9 @@
     </div>
 
     <script>
-        // Inicializar códigos de barra
         window.addEventListener('DOMContentLoaded', () => {
             const codigo = "@Model.CodigoSeguimiento";
             
-            // Barcode Ticket Térmico
             try {
                 JsBarcode("#barcodeThermal", codigo, {
                     format: "CODE128",
@@ -786,7 +754,6 @@
                 });
             } catch (e) { console.error(e); }
 
-            // Barcode A4
             try {
                 JsBarcode("#barcodeA4", codigo, {
                     format: "CODE128",
@@ -799,7 +766,6 @@
                 });
             } catch (e) { console.error(e); }
 
-            // Generar QR para rastreo
             const urlRastreo = window.location.origin + "/Encomienda/Rastrear?codigo=" + encodeURIComponent(codigo);
             try {
                 new QRCode(document.getElementById("qrcodeThermal"), {

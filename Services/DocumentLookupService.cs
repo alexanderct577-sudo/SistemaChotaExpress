@@ -44,7 +44,6 @@ namespace SistemaChotaExpress.Services
                 return new LookupResult { Success = false, Mensaje = "El número de documento está vacío." };
             }
 
-            // Normalización
             tipoDocumento = tipoDocumento.ToUpper().Trim();
             if (tipoDocumento == "C. EXTRANJERÍA" || tipoDocumento == "C. EXTRANJERIA" || tipoDocumento == "CARNET_EXTRANJERIA" || tipoDocumento == "CARNET DE EXTRANJERIA" || tipoDocumento == "CARNET DE EXTRANJERÍA")
             {
@@ -52,13 +51,11 @@ namespace SistemaChotaExpress.Services
             }
             numeroDocumento = numeroDocumento.Trim();
 
-            // Auto-detectar si se envía 9 dígitos como CE
             if (tipoDocumento == "DNI" && numeroDocumento.Length == 9)
             {
                 tipoDocumento = "CE";
             }
 
-            // Validación de formatos peruanos
             if (tipoDocumento == "DNI" && numeroDocumento.Length != 8)
             {
                 return new LookupResult { Success = false, Mensaje = "El DNI debe contener exactamente 8 dígitos numéricos." };
@@ -75,7 +72,6 @@ namespace SistemaChotaExpress.Services
             string? tokenJsonPe = _configuration["DocumentLookup:JsonPeToken"] 
                 ?? "2d03a54d8ce643edd7dfd63901920bc44ec3b78e94976aa1cc8f1fcc1f88";
 
-            // 1. CARNET DE EXTRANJERÍA (CE): CONSULTAR A JSON.PE
             if (tipoDocumento == "CE" && !string.IsNullOrWhiteSpace(tokenJsonPe))
             {
                 try
@@ -141,7 +137,6 @@ namespace SistemaChotaExpress.Services
                 }
             }
 
-            // 2. CONSULTAR EN TIEMPO REAL DNI / RUC (PROVEEDOR 1: apis.net.pe - Gratuito y de Alta Disponibilidad)
             if (tipoDocumento == "DNI")
             {
                 try
@@ -246,7 +241,6 @@ namespace SistemaChotaExpress.Services
                 }
             }
 
-            // 3. CONSULTAR A PROVEEDOR SECUNDARIO (apiperu.dev)
             string? tokenApiPeru = _configuration["DocumentLookup:ApiPeruToken"] 
                 ?? "b7fa00cce920132c72d011608d0a3d9a2b39c2fc21f6397d765c3ab9670544da";
 
@@ -365,7 +359,6 @@ namespace SistemaChotaExpress.Services
                 }
             }
 
-            // 2. FALLBACK A BASE DE DATOS LOCAL
             var pasajeroDb = await _context.Pasajeros
                 .FirstOrDefaultAsync(p => p.TipoDocumento == tipoDocumento && p.NumeroDocumento == numeroDocumento);
 
@@ -382,7 +375,6 @@ namespace SistemaChotaExpress.Services
                 };
             }
 
-            // 3. SI NO SE ENCONTRÓ EN RENIEC/SUNAT NI EN DB, INFORMAR CLARAMENTE (SIN GENERAR NOMBRES FALSOS)
             string entidadNombre = tipoDocumento == "RUC" ? "SUNAT" : (tipoDocumento == "CE" ? "Migraciones" : "RENIEC");
             return new LookupResult
             {

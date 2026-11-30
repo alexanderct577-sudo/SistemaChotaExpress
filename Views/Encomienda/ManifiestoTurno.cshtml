@@ -1,4 +1,4 @@
-﻿@model List<SistemaChotaExpress.Models.Encomienda>
+@model List<SistemaChotaExpress.Models.Encomienda>
 @{
     Layout = null;
     var viaje = ViewBag.Viaje as SistemaChotaExpress.Models.Viaje;
@@ -12,14 +12,11 @@
     var count = Model != null ? Model.Count : 0;
     var totalKilos = Model != null ? Model.Sum(e => e.PesoKg ?? 0) : 0;
 
-    // Hora formateada para mostrar (ej: "08:00 AM")
     DateTime horaDt;
     string horaFormato12 = DateTime.TryParse(horaFiltro, out horaDt) ? horaDt.ToString("hh:mm tt") : horaFiltro;
 
-    // Número de manifiesto: MENC-YYYYMMDD-HHmm
     string numeroManifiesto = $"MENC-{fechaFiltro:yyyyMMdd}-{horaFiltro.Replace(":", "")}";
 
-    // Conductor y Placa del viaje
     var nombreConductorActual = viaje?.NombreConductor?.Trim();
     var tieneConductor = !string.IsNullOrWhiteSpace(nombreConductorActual);
     var displayConductor = tieneConductor ? nombreConductorActual!.ToUpper() : "SIN ASIGNAR";
@@ -47,8 +44,7 @@
             color: #0f172a;
         }
 
-        /* ── BARRA DE CONTROL SUPERIOR (no se imprime) ── */
-        .controls-bar {
+.controls-bar {
             max-width: 920px;
             margin: 0 auto 16px auto;
             display: flex;
@@ -57,8 +53,7 @@
             align-items: center;
         }
 
-        /* ── PANEL DE FILTROS Y FRANJAS (no se imprime) ── */
-        .filter-panel {
+.filter-panel {
             max-width: 920px;
             margin: 0 auto 20px auto;
             background: #1e293b;
@@ -91,10 +86,7 @@
             font-weight: bold;
         }
 
-        /* ══════════════════════════════════════
-           HOJA A4 OFICIAL PARA IMPRESIÓN
-        ══════════════════════════════════════ */
-        .a4-sheet {
+.a4-sheet {
             max-width: 920px;
             margin: 0 auto;
             background: #ffffff;
@@ -104,8 +96,7 @@
             border: 1px solid #cbd5e1;
         }
 
-        /* ── 1. ENCABEZADO OFICIAL EXACTO AL ORIGINAL ── */
-        .official-header {
+.official-header {
             display: flex;
             align-items: center;
             justify-content: space-between;
@@ -191,8 +182,7 @@
             letter-spacing: 0.3px;
         }
 
-        /* ── 2. BANDA N° DE MANIFIESTO (SIN FECHA NI TURNO REPETIDOS) ── */
-        .manifest-number-band {
+.manifest-number-band {
             background-color: #003087;
             color: #ffffff;
             padding: 8px 18px;
@@ -219,13 +209,11 @@
             border: 1px solid rgba(255, 255, 255, 0.25);
         }
 
-        /* ── 3. CUERPO DE LA HOJA A4 ── */
-        .doc-body {
+.doc-body {
             padding: 16px 22px 22px 22px;
         }
 
-        /* ── 4. CUADRO DE DATOS (CONDUCTOR, ORIGEN, DESTINO, FECHA, HORA, PLACA) ── */
-        .data-card {
+.data-card {
             border: 1.5px solid #003087;
             border-radius: 5px;
             overflow: hidden;
@@ -309,8 +297,7 @@
             color: #ffffff;
         }
 
-        /* ── 5. TABLA DE ENCOMIENDAS ── */
-        .table-title {
+.table-title {
             font-size: 0.78rem;
             font-weight: 800;
             color: #003087;
@@ -345,8 +332,7 @@
             background-color: #f8fafc;
         }
 
-        /* ── 6. TOTALES Y FIRMAS ── */
-        .totals-summary {
+.totals-summary {
             display: flex;
             justify-content: flex-end;
             gap: 20px;
@@ -382,8 +368,7 @@
             color: #475569;
         }
 
-        /* ══ REGLAS DE IMPRESIÓN (A4) ══ */
-        @@media print {
+@@media print {
             body {
                 background: #ffffff !important;
                 padding: 0 !important;
@@ -411,8 +396,7 @@
 </head>
 <body>
 
-    <!-- MENSAJES DE ÉXITO O ERROR -->
-    @if (TempData["Exito"] != null)
+@if (TempData["Exito"] != null)
     {
         <div class="controls-bar">
             <div class="alert alert-success alert-dismissible fade show w-100 shadow-sm" role="alert">
@@ -431,8 +415,7 @@
         </div>
     }
 
-    <!-- ══ BARRA DE CONTROL (PANTALLA) ══ -->
-    <div class="controls-bar">
+<div class="controls-bar">
         <a href="@Url.Action("Index", "Encomienda")" class="btn btn-outline-light btn-sm fw-bold">
             <i class="fa-solid fa-arrow-left me-1"></i> Volver a Encomiendas
         </a>
@@ -447,8 +430,7 @@
         </span>
     </div>
 
-    <!-- ══ PANEL DE FILTROS POR TURNO (PANTALLA) ══ -->
-    <div class="filter-panel">
+<div class="filter-panel">
         <form method="get" asp-action="ManifiestoTurno" class="row g-2 align-items-end mb-3">
             <div class="col-md-3">
                 <label for="txtFechaManifiesto" class="form-label text-warning small fw-bold mb-1">
@@ -491,8 +473,7 @@
             </div>
         </form>
 
-        <!-- Franjas horarias de salida -->
-        <div class="pt-2 border-top border-secondary">
+<div class="pt-2 border-top border-secondary">
             <div class="d-flex justify-content-between align-items-center mb-1">
                 <span class="text-warning fw-bold small text-uppercase">
                     <i class="fa-regular fa-clock me-1"></i> TURNO DE SALIDA (@origenFiltro → @destinoFiltro):
@@ -528,20 +509,15 @@
         </div>
     </div>
 
-    <!-- ══════════════════════════════════════════
-         HOJA A4 OFICIAL
-    ══════════════════════════════════════════ -->
-    <div class="a4-sheet">
+<div class="a4-sheet">
 
-        <!-- ── 1. ENCABEZADO OFICIAL EXACTO A LA IMAGEN ── -->
-        <div class="official-header">
-            <!-- Logo Empresa (Izquierda) -->
+<div class="official-header">
+            
             <div class="header-logo-box">
                 <img  src="~/img/logo_manifiesto.png" alt="Logo Tours Chota Express">
             </div>
 
-            <!-- Centro: Nombre de la Empresa + Foto Combi -->
-            <div class="header-center-box">
+<div class="header-center-box">
                 <div class="empresa-sub">EMPRESA DE MULTISERVICIOS Y TRANSPORTES</div>
                 <div>
                     <span class="empresa-main">TURS CHOTA EXPRESS</span>
@@ -550,30 +526,25 @@
                 <img  src="~/img/combi_manifiesto.png" class="header-combi-img" alt="Combi Oficial Chota Express">
             </div>
 
-            <!-- Derecha: RUC + Título Manifiesto -->
-            <div class="header-right-box">
+<div class="header-right-box">
                 <div class="ruc-text">R.U.C. 20600308883</div>
                 <div class="doc-title">MANIFIESTO DE<br>ENCOMIENDAS</div>
             </div>
         </div>
 
-        <!-- ── 2. BANDA N° DE MANIFIESTO (SIN FECHA NI TURNO REPETIDOS) ── -->
-        <div class="manifest-number-band">
+<div class="manifest-number-band">
             <span class="band-label">N° DE MANIFIESTO:</span>
             <span class="band-code">@numeroManifiesto</span>
         </div>
 
-        <!-- ── 3. CUERPO DEL MANIFIESTO ── -->
-        <div class="doc-body">
+<div class="doc-body">
 
-            <!-- ── CUADRO DE DATOS (CONDUCTOR, ORIGEN, DESTINO, FECHA, HORA, PLACA) ── -->
-            <div class="data-card">
+<div class="data-card">
                 <div class="data-card-header">
                     <i class="fa-solid fa-circle-info me-1"></i> DATOS DEL SERVICIO Y VEHÍCULO
                 </div>
 
-                <!-- Fila 1: ORIGEN, DESTINO, FECHA, HORA -->
-                <div class="data-grid-row1">
+<div class="data-grid-row1">
                     <div class="data-cell">
                         <div class="data-label"><i class="fa-solid fa-location-dot"></i> ORIGEN:</div>
                         <div class="data-value text-primary">@origenFiltro.ToUpper()</div>
@@ -592,9 +563,8 @@
                     </div>
                 </div>
 
-                <!-- Fila 2: CONDUCTOR Y PLACA CON SUS VENTANAS MODALES -->
-                <div class="data-grid-row2">
-                    <!-- Conductor -->
+<div class="data-grid-row2">
+                    
                     <div class="data-cell-driver">
                         <div>
                             <div class="data-label"><i class="fa-solid fa-id-card"></i> CONDUCTOR:</div>
@@ -607,8 +577,7 @@
                         </button>
                     </div>
 
-                    <!-- Placa -->
-                    <div class="data-cell-plate">
+<div class="data-cell-plate">
                         <div>
                             <div class="data-label"><i class="fa-solid fa-shield"></i> PLACA DEL VEHÍCULO:</div>
                             <div class="data-value font-monospace @(tienePlaca ? "text-dark" : "text-muted")">
@@ -622,8 +591,7 @@
                 </div>
             </div>
 
-            <!-- ── RELACIÓN DE ENCOMIENDAS ── -->
-            <div class="table-title">
+<div class="table-title">
                 <i class="fa-solid fa-boxes-stacked"></i> Relación Oficial de Encomiendas para Despacho y Embarque
             </div>
 
@@ -708,8 +676,7 @@
                 </tbody>
             </table>
 
-            <!-- ── TOTALES ── -->
-            <div class="totals-summary">
+<div class="totals-summary">
                 <span>Total Encomiendas: <strong>@count bultos</strong></span>
                 @if (totalKilos > 0)
                 {
@@ -718,8 +685,7 @@
                 <span>Recaudación Total: <strong>S/ @totalRecaudado.ToString("N2")</strong></span>
             </div>
 
-            <!-- ── FIRMAS ── -->
-            <div class="signatures-grid">
+<div class="signatures-grid">
                 <div class="sig-column">
                     <div class="sig-line"></div>
                     <div class="sig-role">DESPACHADOR DE ENCOMIENDAS</div>
@@ -733,14 +699,10 @@
             </div>
 
         </div>
-        <!-- Fin doc-body -->
+        
     </div>
-    <!-- Fin a4-sheet -->
 
-    <!-- ══════════════════════════════════════════════
-         VENTANA MODAL 1: REGISTRAR / EDITAR CONDUCTOR
-    ══════════════════════════════════════════════ -->
-    <div class="modal fade" id="modalEditarConductor" tabindex="-1" aria-labelledby="modalConductorLabel" aria-hidden="true">
+<div class="modal fade" id="modalEditarConductor" tabindex="-1" aria-labelledby="modalConductorLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-sm">
             <div class="modal-content bg-dark text-white shadow-lg border border-secondary">
                 <div class="modal-header border-secondary py-2">
@@ -781,10 +743,7 @@
         </div>
     </div>
 
-    <!-- ══════════════════════════════════════════════
-         VENTANA MODAL 2: REGISTRAR / EDITAR PLACA
-    ══════════════════════════════════════════════ -->
-    <div class="modal fade" id="modalEditarPlaca" tabindex="-1" aria-labelledby="modalPlacaLabel" aria-hidden="true">
+<div class="modal fade" id="modalEditarPlaca" tabindex="-1" aria-labelledby="modalPlacaLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-sm">
             <div class="modal-content bg-dark text-white shadow-lg border border-secondary">
                 <div class="modal-header border-secondary py-2">
@@ -825,8 +784,7 @@
         </div>
     </div>
 
-    <!-- Bootstrap Bundle JS local para habilitar las ventanas modales -->
-    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+<script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
 
     <script>
         async function enviarWhatsAppEncomiendas() {

@@ -33,12 +33,6 @@ namespace SistemaChotaExpress.Services
         public string? CodigoHash { get; set; }
     }
 
-    /// <summary>
-    /// Servicio de facturación electrónica directa a SUNAT (Costo S/ 0.00).
-    /// Genera XML estándar UBL 2.1, firma digitalmente con el Certificado Digital Tributario (.pfx),
-    /// empaqueta en .ZIP y transmite directamente vía Web Service SOAP (sendBill) a SUNAT (Beta o Producción),
-    /// extrayendo y validando el CDR (Constancia de Recepción).
-    /// </summary>
     public class SunatService
     {
         private readonly IConfiguration _config;
@@ -58,9 +52,6 @@ namespace SistemaChotaExpress.Services
             _httpClientFactory = httpClientFactory;
         }
 
-        /// <summary>
-        /// Procesa la venta: genera el XML UBL 2.1, lo firma digitalmente y lo transmite directamente a SUNAT.
-        /// </summary>
         public async Task<SunatEnvioResultado> ProcesarComprobanteAsync(Venta venta)
         {
             var resultado = new SunatEnvioResultado();
@@ -75,7 +66,6 @@ namespace SistemaChotaExpress.Services
                     return await EnviarDirectoASunatAsync(venta);
                 }
 
-                // Fallback opcional a Nubefact si el usuario configuró token expresamente
                 string? nubefactUrl = _config["Sunat:NubefactUrl"];
                 string? nubefactToken = _config["Sunat:NubefactToken"];
 
@@ -85,7 +75,6 @@ namespace SistemaChotaExpress.Services
                     return await EnviarANubefactAsync(venta, nubefactUrl, nubefactToken);
                 }
 
-                // Guardar XML local si no hay conexión activa
                 resultado.XmlPath = await GenerarYGuardarXmlAsync(venta);
                 resultado.Exito = true;
                 resultado.Mensaje = "XML UBL 2.1 generado y guardado localmente.";
@@ -100,9 +89,6 @@ namespace SistemaChotaExpress.Services
             }
         }
 
-        /// <summary>
-        /// Flujo completo directo a SUNAT: UBL 2.1 -> Firma Digital -> ZIP -> SOAP sendBill -> CDR.
-        /// </summary>
         public async Task<SunatEnvioResultado> EnviarDirectoASunatAsync(Venta venta)
         {
             var resultado = new SunatEnvioResultado();
@@ -124,21 +110,17 @@ namespace SistemaChotaExpress.Services
             string correlativo = venta.Id_Venta.ToString("D8");
             string nombreBase = $"{rucEmisor}-{tipoDoc}-{serie}-{correlativo}";
 
-            // 1. Generar XML UBL 2.1 base
             string xmlOriginal = GenerarXmlUbl21(venta);
 
-            // 2. Firmar digitalmente con el certificado
             var (xmlFirmado, digestValue) = FirmarXmlConCertificado(xmlOriginal);
             resultado.DigestValue = digestValue;
             resultado.CodigoHash = digestValue;
 
-            // 3. Guardar XML firmado en disco
             string comprobantesDir = ObtenerDirectorio("Sunat:XmlOutputPath", "App_Data/Comprobantes");
             string xmlPath = Path.Combine(comprobantesDir, $"{nombreBase}.xml");
             await File.WriteAllTextAsync(xmlPath, xmlFirmado, Encoding.UTF8);
             resultado.XmlPath = xmlPath;
 
-            // 4. Crear archivo ZIP que contiene el XML firmado
             byte[] zipBytes;
             using (var memoryStream = new MemoryStream())
             {
@@ -156,7 +138,6 @@ namespace SistemaChotaExpress.Services
             await File.WriteAllBytesAsync(zipPath, zipBytes);
             resultado.ZipPath = zipPath;
 
-            // 5. Enviar por SOAP a SUNAT
             string zipBase64 = Convert.ToBase64String(zipBytes);
             string soapEnvelope = ConstruirSoapEnvelopeSendBill(rucEmisor, usuarioSol, claveSol, $"{nombreBase}.zip", zipBase64);
 
@@ -184,7 +165,6 @@ namespace SistemaChotaExpress.Services
 
             string responseBody = await response.Content.ReadAsStringAsync();
 
-            // 6. Procesar respuesta SOAP
             if (response.IsSuccessStatusCode && responseBody.Contains("applicationResponse"))
             {
                 resultado = ProcesarRespuestaCdr(responseBody, nombreBase, resultado);
@@ -197,10 +177,6 @@ namespace SistemaChotaExpress.Services
             return resultado;
         }
 
-        /// <summary>
-        /// Firma el documento XML UBL 2.1 utilizando el certificado digital (.pfx).
-        /// Si aún no se ha subido un certificado de producción, genera una firma de desarrollo válida para pruebas Beta.
-        /// </summary>
         public (string XmlFirmado, string DigestValue) FirmarXmlConCertificado(string xmlString)
         {
             var xmlDoc = new XmlDocument { PreserveWhitespace = true };
@@ -210,7 +186,6 @@ namespace SistemaChotaExpress.Services
 
             if (cert == null)
             {
-                // En modo desarrollo / prueba sin certificado físico, generamos un certificado RSA temporal
                 using var rsa = RSA.Create(2048);
                 var req = new CertificateRequest("cn=TOURS CHOTA EXPRESS S.A.C.", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
                 cert = req.CreateSelfSigned(DateTimeOffset.Now.AddDays(-1), DateTimeOffset.Now.AddYears(3));
@@ -220,6 +195,7 @@ namespace SistemaChotaExpress.Services
             {
                 SigningKey = cert.GetRSAPrivateKey()
             };
+            signedXml.Signature.Id = "SignatureSP";
 
             var reference = new Reference
             {
@@ -239,7 +215,6 @@ namespace SistemaChotaExpress.Services
 
             XmlElement xmlDigitalSignature = signedXml.GetXml();
 
-            // Insertar firma en <ext:ExtensionContent>
             var nsManager = new XmlNamespaceManager(xmlDoc.NameTable);
             nsManager.AddNamespace("ext", "urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2");
             var extensionContent = xmlDoc.SelectSingleNode("//ext:ExtensionContent", nsManager);
@@ -328,7 +303,6 @@ namespace SistemaChotaExpress.Services
                     File.WriteAllBytes(cdrZipPath, cdrZipBytes);
                     resultado.CdrPath = cdrZipPath;
 
-                    // Descomprimir el XML de CDR para extraer el mensaje de SUNAT
                     using (var memoryStream = new MemoryStream(cdrZipBytes))
                     using (var archive = new ZipArchive(memoryStream, ZipArchiveMode.Read))
                     {
@@ -415,9 +389,6 @@ namespace SistemaChotaExpress.Services
             return fullPath;
         }
 
-        /// <summary>
-        /// Genera el XML UBL 2.1 de la venta y lo guarda en App_Data/Comprobantes/.
-        /// </summary>
         public async Task<string?> GenerarYGuardarXmlAsync(Venta venta)
         {
             try
@@ -446,9 +417,6 @@ namespace SistemaChotaExpress.Services
             }
         }
 
-        /// <summary>
-        /// Genera el contenido XML UBL 2.1 SUNAT para una venta.
-        /// </summary>
         public string GenerarXmlUbl21(Venta venta)
         {
             bool esFactura = venta.TipoComprobante == "Factura";
@@ -458,6 +426,8 @@ namespace SistemaChotaExpress.Services
             string idComprobante = $"{serie}-{numeroCorrelativo}";
             string rucEmisor = _config["Sunat:Ruc"] ?? "20600308883";
             string razonSocialEmisor = _config["Sunat:RazonSocial"] ?? "TOURS CHOTA EXPRESS S.A.C.";
+            string nombreComercialEmisor = _config["Sunat:NombreComercial"] ?? "CHOTA EXPRESS";
+            string direccionEmisor = _config["Sunat:Direccion"] ?? "CAL. SARA MACDOUGALL NRO. 218 BAR. SAN JOSE - CHOTA - CAJAMARCA";
 
             decimal subtotal = Math.Round(venta.PrecioPagado / 1.18m, 2);
             decimal igv = venta.PrecioPagado - subtotal;
@@ -476,60 +446,135 @@ namespace SistemaChotaExpress.Services
                 $"ASIENTO {venta.NumeroAsiento} - " +
                 $"BUS {(venta.ObjetoViaje?.ObjetoBus?.Placa ?? venta.ObjetoViaje?.PlacaVehiculo ?? "S/P")}";
 
+            XNamespace ns = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2";
             XNamespace cac = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
             XNamespace cbc = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
             XNamespace ext = "urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2";
 
-            var xmlDoc = new XDocument(
-                new XDeclaration("1.0", "UTF-8", "no"),
-                new XElement("Invoice",
-                    new XAttribute(XNamespace.Xmlns + "cac", cac.NamespaceName),
-                    new XAttribute(XNamespace.Xmlns + "cbc", cbc.NamespaceName),
-                    new XAttribute(XNamespace.Xmlns + "ext", ext.NamespaceName),
-                    new XElement(ext + "UBLExtensions",
-                        new XElement(ext + "UBLExtension",
-                            new XElement(ext + "ExtensionContent")
+            var invoiceElement = new XElement(ns + "Invoice",
+                new XAttribute(XNamespace.Xmlns + "cac", cac.NamespaceName),
+                new XAttribute(XNamespace.Xmlns + "cbc", cbc.NamespaceName),
+                new XAttribute(XNamespace.Xmlns + "ext", ext.NamespaceName),
+                new XElement(ext + "UBLExtensions",
+                    new XElement(ext + "UBLExtension",
+                        new XElement(ext + "ExtensionContent")
+                    )
+                ),
+                new XElement(cbc + "UBLVersionID", "2.1"),
+                new XElement(cbc + "CustomizationID", "2.0"),
+                new XElement(cbc + "ID", idComprobante),
+                new XElement(cbc + "IssueDate", venta.FechaVenta.ToString("yyyy-MM-dd")),
+                new XElement(cbc + "IssueTime", venta.FechaVenta.ToString("HH:mm:ss")),
+                new XElement(cbc + "InvoiceTypeCode", new XAttribute("listID", "0101"), tipoDocSunat),
+                new XElement(cbc + "Note", new XAttribute("languageLocaleID", "1000"), NumeroALetrasHelper.Convertir(venta.PrecioPagado)),
+                new XElement(cbc + "DocumentCurrencyCode", "PEN"),
+
+                new XElement(cac + "Signature",
+                    new XElement(cbc + "ID", "SignatureSP"),
+                    new XElement(cac + "SignatoryParty",
+                        new XElement(cac + "PartyIdentification",
+                            new XElement(cbc + "ID", rucEmisor)
+                        ),
+                        new XElement(cac + "PartyName",
+                            new XElement(cbc + "Name", razonSocialEmisor)
                         )
                     ),
-                    new XElement(cbc + "UBLVersionID", "2.1"),
-                    new XElement(cbc + "CustomizationID", "2.0"),
-                    new XElement(cbc + "ID", idComprobante),
-                    new XElement(cbc + "IssueDate", venta.FechaVenta.ToString("yyyy-MM-dd")),
-                    new XElement(cbc + "IssueTime", venta.FechaVenta.ToString("HH:mm:ss")),
-                    new XElement(cbc + "InvoiceTypeCode", new XAttribute("listID", "0101"), tipoDocSunat),
-                    new XElement(cbc + "DocumentCurrencyCode", "PEN"),
+                    new XElement(cac + "DigitalSignatureAttachment",
+                        new XElement(cac + "ExternalReference",
+                            new XElement(cbc + "URI", "#SignatureSP")
+                        )
+                    )
+                ),
 
-                    // Emisor
-                    new XElement(cac + "AccountingSupplierParty",
-                        new XElement(cac + "Party",
-                            new XElement(cac + "PartyIdentification",
-                                new XElement(cbc + "ID", new XAttribute("schemeID", "6"), rucEmisor)
-                            ),
-                            new XElement(cac + "PartyLegalEntity",
-                                new XElement(cbc + "RegistrationName", razonSocialEmisor)
+                new XElement(cac + "AccountingSupplierParty",
+                    new XElement(cac + "Party",
+                        new XElement(cac + "PartyIdentification",
+                            new XElement(cbc + "ID", new XAttribute("schemeID", "6"), rucEmisor)
+                        ),
+                        new XElement(cac + "PartyName",
+                            new XElement(cbc + "Name", nombreComercialEmisor)
+                        ),
+                        new XElement(cac + "PartyLegalEntity",
+                            new XElement(cbc + "RegistrationName", razonSocialEmisor),
+                            new XElement(cac + "RegistrationAddress",
+                                new XElement(cbc + "ID", "060401"),
+                                new XElement(cbc + "AddressTypeCode", "0000"),
+                                new XElement(cbc + "CityName", "CHOTA"),
+                                new XElement(cbc + "CountrySubentity", "CAJAMARCA"),
+                                new XElement(cbc + "District", "CHOTA"),
+                                new XElement(cac + "AddressLine",
+                                    new XElement(cbc + "Line", direccionEmisor)
+                                ),
+                                new XElement(cac + "Country",
+                                    new XElement(cbc + "IdentificationCode", "PE")
+                                )
                             )
                         )
-                    ),
+                    )
+                ),
 
-                    // Receptor
-                    new XElement(cac + "AccountingCustomerParty",
-                        new XElement(cac + "Party",
-                            new XElement(cac + "PartyIdentification",
-                                new XElement(cbc + "ID", new XAttribute("schemeID", tipoDocReceptor), docReceptor)
-                            ),
-                            new XElement(cac + "PartyLegalEntity",
-                                new XElement(cbc + "RegistrationName", razonReceptor)
+                new XElement(cac + "AccountingCustomerParty",
+                    new XElement(cac + "Party",
+                        new XElement(cac + "PartyIdentification",
+                            new XElement(cbc + "ID", new XAttribute("schemeID", tipoDocReceptor), docReceptor)
+                        ),
+                        new XElement(cac + "PartyLegalEntity",
+                            new XElement(cbc + "RegistrationName", razonReceptor)
+                        )
+                    )
+                )
+            );
+
+            if (esFactura)
+            {
+                invoiceElement.Add(
+                    new XElement(cac + "PaymentTerms",
+                        new XElement(cbc + "ID", "FormaPago"),
+                        new XElement(cbc + "PaymentMeansID", "Contado")
+                    )
+                );
+            }
+
+            invoiceElement.Add(
+                new XElement(cac + "TaxTotal",
+                    new XElement(cbc + "TaxAmount", new XAttribute("currencyID", "PEN"), igv.ToString("0.00")),
+                    new XElement(cac + "TaxSubtotal",
+                        new XElement(cbc + "TaxableAmount", new XAttribute("currencyID", "PEN"), subtotal.ToString("0.00")),
+                        new XElement(cbc + "TaxAmount", new XAttribute("currencyID", "PEN"), igv.ToString("0.00")),
+                        new XElement(cac + "TaxCategory",
+                            new XElement(cac + "TaxScheme",
+                                new XElement(cbc + "ID", "1000"),
+                                new XElement(cbc + "Name", "IGV"),
+                                new XElement(cbc + "TaxTypeCode", "VAT")
                             )
                         )
-                    ),
+                    )
+                ),
 
-                    // Impuestos
+                new XElement(cac + "LegalMonetaryTotal",
+                    new XElement(cbc + "LineExtensionAmount", new XAttribute("currencyID", "PEN"), subtotal.ToString("0.00")),
+                    new XElement(cbc + "TaxInclusiveAmount", new XAttribute("currencyID", "PEN"), venta.PrecioPagado.ToString("0.00")),
+                    new XElement(cbc + "PayableAmount", new XAttribute("currencyID", "PEN"), venta.PrecioPagado.ToString("0.00"))
+                ),
+
+                new XElement(cac + "InvoiceLine",
+                    new XElement(cbc + "ID", "1"),
+                    new XElement(cbc + "InvoicedQuantity", new XAttribute("unitCode", "ZZ"), "1"),
+                    new XElement(cbc + "LineExtensionAmount", new XAttribute("currencyID", "PEN"), subtotal.ToString("0.00")),
+                    new XElement(cac + "PricingReference",
+                        new XElement(cac + "AlternativeConditionPrice",
+                            new XElement(cbc + "PriceAmount", new XAttribute("currencyID", "PEN"), venta.PrecioPagado.ToString("0.00")),
+                            new XElement(cbc + "PriceTypeCode", "01")
+                        )
+                    ),
                     new XElement(cac + "TaxTotal",
                         new XElement(cbc + "TaxAmount", new XAttribute("currencyID", "PEN"), igv.ToString("0.00")),
                         new XElement(cac + "TaxSubtotal",
                             new XElement(cbc + "TaxableAmount", new XAttribute("currencyID", "PEN"), subtotal.ToString("0.00")),
                             new XElement(cbc + "TaxAmount", new XAttribute("currencyID", "PEN"), igv.ToString("0.00")),
                             new XElement(cac + "TaxCategory",
+                                new XElement(cbc + "Percent", "18.00"),
+                                new XElement(cbc + "TaxExemptionReasonCode", "10"),
                                 new XElement(cac + "TaxScheme",
                                     new XElement(cbc + "ID", "1000"),
                                     new XElement(cbc + "Name", "IGV"),
@@ -538,35 +583,31 @@ namespace SistemaChotaExpress.Services
                             )
                         )
                     ),
-
-                    // Totales monetarios
-                    new XElement(cac + "LegalMonetaryTotal",
-                        new XElement(cbc + "LineExtensionAmount", new XAttribute("currencyID", "PEN"), subtotal.ToString("0.00")),
-                        new XElement(cbc + "TaxInclusiveAmount", new XAttribute("currencyID", "PEN"), venta.PrecioPagado.ToString("0.00")),
-                        new XElement(cbc + "PayableAmount", new XAttribute("currencyID", "PEN"), venta.PrecioPagado.ToString("0.00"))
-                    ),
-
-                    // Línea de detalle del pasaje
-                    new XElement(cac + "InvoiceLine",
-                        new XElement(cbc + "ID", "1"),
-                        new XElement(cbc + "InvoicedQuantity", new XAttribute("unitCode", "ZZ"), "1"),
-                        new XElement(cbc + "LineExtensionAmount", new XAttribute("currencyID", "PEN"), subtotal.ToString("0.00")),
-                        new XElement(cac + "Item",
-                            new XElement(cbc + "Description", descripcionServicio),
-                            new XElement(cac + "SellersItemIdentification",
-                                new XElement(cbc + "ID", "78111802")
-                            )
-                        ),
-                        new XElement(cac + "Price",
-                            new XElement(cbc + "PriceAmount", new XAttribute("currencyID", "PEN"), subtotal.ToString("0.00"))
+                    new XElement(cac + "Item",
+                        new XElement(cbc + "Description", descripcionServicio),
+                        new XElement(cac + "SellersItemIdentification",
+                            new XElement(cbc + "ID", "78111802")
                         )
+                    ),
+                    new XElement(cac + "Price",
+                        new XElement(cbc + "PriceAmount", new XAttribute("currencyID", "PEN"), subtotal.ToString("0.00"))
                     )
                 )
             );
 
+            var xmlDoc = new XDocument(new XDeclaration("1.0", "UTF-8", "no"), invoiceElement);
+
+            var settings = new XmlWriterSettings
+            {
+                Encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
+                Indent = false,
+                OmitXmlDeclaration = false
+            };
             using var stream = new MemoryStream();
-            xmlDoc.Save(stream);
-            stream.Position = 0;
+            using (var writer = XmlWriter.Create(stream, settings))
+            {
+                xmlDoc.Save(writer);
+            }
             return Encoding.UTF8.GetString(stream.ToArray());
         }
 
