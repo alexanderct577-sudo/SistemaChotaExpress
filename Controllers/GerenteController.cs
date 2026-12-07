@@ -149,7 +149,7 @@ namespace SistemaChotaExpress.Controllers
                     .SumAsync(e => (decimal?)e.PrecioEnvio) ?? 0;
 
                 ViewBag.EncomiendaPendientes = await _context.Encomiendas
-                    .Where(e => e.Estado == "Registrado" || e.Estado == "En transito")
+                    .Where(e => e.Estado == "Registrado" || e.Estado == "En transito" || e.Estado == "En oficina")
                     .CountAsync();
             }
             catch (Exception ex)
@@ -538,7 +538,7 @@ return View();
                 ViewBag.TotalEncomiendas = lista.Count;
                 ViewBag.TotalCobrado = lista.Where(e => e.Estado != "Anulado").Sum(e => e.PrecioEnvio);
                 ViewBag.TotalEntregadas = lista.Count(e => e.Estado == "Entregado");
-                ViewBag.TotalPendientes = lista.Count(e => e.Estado == "Registrado" || e.Estado == "En transito");
+                ViewBag.TotalPendientes = lista.Count(e => e.Estado == "Registrado" || e.Estado == "En transito" || e.Estado == "En oficina");
 
                 return View(lista);
             }

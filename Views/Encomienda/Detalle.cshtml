@@ -4,6 +4,7 @@
     var badgeColor = Model.Estado switch {
         "Registrado"   => "bg-secondary",
         "En transito"  => "bg-info text-dark",
+        "En oficina"   => "bg-primary",
         "Entregado"    => "bg-success",
         "No reclamado" => "bg-danger",
         "Anulado"      => "bg-dark border border-secondary",
@@ -48,17 +49,17 @@
                     </form>
                 }
 
-                @if (Model.Estado == "Registrado" || Model.Estado == "En transito")
+                @if (Model.Estado == "Registrado" || Model.Estado == "En transito" || Model.Estado == "En oficina")
                 {
-                    <form asp-action="CambiarEstado" method="post" class="m-0 d-inline">
-                        @Html.AntiForgeryToken()
-                        <input  type="hidden" name="id" value="@Model.Id_Encomienda">
-                        <input  type="hidden" name="nuevoEstado" value="Entregado">
-                        <button type="submit" class="btn btn-success btn-sm fw-bold"
-                                onclick="return confirm('¿Confirmar entrega de la encomienda?')">
-                            <i class="fa-solid fa-circle-check me-1"></i> Marcar Entregada
-                        </button>
-                    </form>
+                    <a asp-action="Escaneo" asp-route-codigo="@Model.CodigoSeguimiento" asp-route-modo="oficina"
+                       class="btn btn-primary btn-sm fw-bold">
+                        <i class="fa-solid fa-building-circle-check me-1"></i> Escanear en Oficina
+                    </a>
+
+                    <a asp-action="Escaneo" asp-route-codigo="@Model.CodigoSeguimiento" asp-route-modo="entregar"
+                       class="btn btn-success btn-sm fw-bold">
+                        <i class="fa-solid fa-id-card me-1"></i> Entregar (Validar DNI)
+                    </a>
 
                     <form asp-action="CambiarEstado" method="post" class="m-0 d-inline">
                         @Html.AntiForgeryToken()
@@ -102,7 +103,7 @@
 }
 
 @{
-    var estados = new[] { "Registrado", "En transito", "Entregado" };
+    var estados = new[] { "Registrado", "En transito", "En oficina", "Entregado" };
     int estadoIdx = Array.IndexOf(estados, Model.Estado);
 }
 <div class="card bg-dark border-glass mb-3 no-print">
@@ -120,6 +121,8 @@
                             { <i class="fa-solid fa-box-open text-white"></i> }
                             else if (estados[i] == "En transito")
                             { <i class="fa-solid fa-truck-fast text-white"></i> }
+                            else if (estados[i] == "En oficina")
+                            { <i class="fa-solid fa-building text-white"></i> }
                             else
                             { <i class="fa-solid fa-circle-check text-white"></i> }
                         </div>
@@ -127,7 +130,7 @@
                     </div>
                     @if (i < estados.Length - 1)
                     {
-                        <div style="height:2px;width:60px;background:@(i < estadoIdx && Model.Estado != "Anulado" ? "#F37021" : "rgba(255,255,255,0.1)")"></div>
+                        <div style="height:2px;width:45px;background:@(i < estadoIdx && Model.Estado != "Anulado" ? "#F37021" : "rgba(255,255,255,0.1)")"></div>
                     }
                 </div>
             }
@@ -200,6 +203,7 @@
                             <div class="col-md-3">
                                 <small class="text-muted text-uppercase">Descripción</small>
                                 <p class="text-white mb-0 fw-semibold">@Model.Descripcion</p>
+                                <small class="text-info fw-semibold"><i class="fa-solid fa-boxes-stacked me-1"></i>@Model.CantidadPaquetes @(Model.CantidadPaquetes == 1 ? "paquete" : "paquetes")</small>
                             </div>
                             <div class="col-md-2 text-center">
                                 <small class="text-muted text-uppercase">Peso</small>
@@ -251,16 +255,28 @@
             </div>
 
 <div class="col-12">
-                <div class="row text-center">
-                    <div class="col-md-4">
+                <div class="row text-center g-2">
+                    <div class="col-md-3">
                         <small class="text-muted d-block">Fecha de registro</small>
                         <span class="text-white">@Model.FechaRegistro.ToString("dd/MM/yyyy HH:mm")</span>
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-3">
+                        <small class="text-muted d-block">Oficina actual / Llegada</small>
+                        <span class="text-info fw-semibold">@(string.IsNullOrWhiteSpace(Model.OficinaActual) ? "-" : Model.OficinaActual)</span>
+                        @if (Model.FechaLlegadaOficina.HasValue)
+                        {
+                            <small class="d-block text-muted">@Model.FechaLlegadaOficina.Value.ToString("dd/MM/yyyy HH:mm")</small>
+                        }
+                    </div>
+                    <div class="col-md-3">
                         <small class="text-muted d-block">Fecha de entrega</small>
                         <span class="text-white">@(Model.FechaEntrega.HasValue ? Model.FechaEntrega.Value.ToString("dd/MM/yyyy HH:mm") : "-")</span>
+                        @if (!string.IsNullOrWhiteSpace(Model.DniQuienRecibe))
+                        {
+                            <small class="d-block text-success fw-semibold"><i class="fa-solid fa-id-card me-1"></i>DNI: @Model.DniQuienRecibe</small>
+                        }
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <small class="text-muted d-block">Registrado por</small>
                         <span class="text-white">@(Model.UsuarioRegistro?.Name ?? "-")</span>
                     </div>

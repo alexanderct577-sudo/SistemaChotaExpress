@@ -10,6 +10,7 @@
 
     var totalRecaudado = Model != null ? Model.Where(e => e.Estado != "Anulado").Sum(e => e.PrecioEnvio) : 0m;
     var count = Model != null ? Model.Count : 0;
+    var totalPaquetes = Model != null ? Model.Where(e => e.Estado != "Anulado").Sum(e => e.CantidadPaquetes) : 0;
     var totalKilos = Model != null ? Model.Sum(e => e.PesoKg ?? 0) : 0;
 
     DateTime horaDt;
@@ -603,6 +604,7 @@
                         <th>Remitente (Envía)</th>
                         <th>Destinatario (Recibe)</th>
                         <th>Descripción / Contenido</th>
+                        <th style="width: 48px; text-align: center;">Cant.</th>
                         <th style="width: 60px; text-align: center;">Peso</th>
                         <th style="width: 75px; text-align: right;">Total S/</th>
                         <th style="width: 75px; text-align: center;">Estado</th>
@@ -613,7 +615,7 @@
                     @if (Model == null || !Model.Any())
                     {
                         <tr>
-                            <td colspan="9" class="text-center text-muted py-4">
+                            <td colspan="10" class="text-center text-muted py-4">
                                 <i class="fa-solid fa-box-open fa-2x d-block mb-2 opacity-50"></i>
                                 <em>No hay encomiendas registradas para el turno de las <strong>@horaFormato12</strong> en la ruta <strong>@origenFiltro → @destinoFiltro</strong>.</em>
                             </td>
@@ -642,6 +644,7 @@
                                     }
                                 </td>
                                 <td style="font-size: 0.72rem;">@enc.Descripcion</td>
+                                <td style="text-align: center; font-weight: 700; font-size: 0.72rem;">@enc.CantidadPaquetes</td>
                                 <td style="text-align: center; font-size: 0.72rem;">
                                     @(enc.PesoKg.HasValue ? enc.PesoKg.Value.ToString("0.0") + " kg" : "—")
                                 </td>
@@ -677,7 +680,7 @@
             </table>
 
 <div class="totals-summary">
-                <span>Total Encomiendas: <strong>@count bultos</strong></span>
+                <span>Total Envíos: <strong>@count (@totalPaquetes paquetes)</strong></span>
                 @if (totalKilos > 0)
                 {
                     <span>Peso Total: <strong>@totalKilos.ToString("0.0") kg</strong></span>

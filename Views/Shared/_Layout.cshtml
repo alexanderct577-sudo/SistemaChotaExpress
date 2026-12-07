@@ -101,6 +101,11 @@
                                     }
                                 </li>
                                 <li class="nav-item">
+                                    <a class="nav-link nav-link-custom @(currentCtrl == "Encomienda" && currentAct == "Escaneo" ? "active" : "")" asp-controller="Encomienda" asp-action="Escaneo">
+                                        <i class="fa-solid fa-barcode me-1"></i> Escáner Encomiendas
+                                    </a>
+                                </li>
+                                <li class="nav-item">
                                     <a class="nav-link nav-link-custom @(currentCtrl == "Encomienda" && currentAct == "ManifiestoTurno" ? "active" : "")" asp-controller="Encomienda" asp-action="ManifiestoTurno">
                                         <i class="fa-solid fa-clipboard-list me-1"></i> Manifiesto de encomiendas por turno
                                     </a>

@@ -53,6 +53,10 @@ namespace SistemaChotaExpress.Models
         [Display(Name = "Descripción del contenido")]
         public string Descripcion { get; set; } = string.Empty;
 
+        [Range(1, 999, ErrorMessage = "La cantidad de paquetes debe ser al menos 1")]
+        [Display(Name = "Cantidad de Paquetes")]
+        public int CantidadPaquetes { get; set; } = 1;
+
         [Range(0.1, 999.9, ErrorMessage = "El peso debe ser mayor a 0")]
         [Column(TypeName = "decimal(8,2)")]
         [Display(Name = "Peso (kg)")]
@@ -96,6 +100,16 @@ namespace SistemaChotaExpress.Models
 
         public DateTime FechaRegistro { get; set; } = DateTime.Now;
         public DateTime? FechaEntrega { get; set; }
+
+        [StringLength(80)]
+        [Display(Name = "Oficina Actual")]
+        public string? OficinaActual { get; set; }
+
+        public DateTime? FechaLlegadaOficina { get; set; }
+
+        [StringLength(20)]
+        [Display(Name = "DNI Verificado en Entrega")]
+        public string? DniQuienRecibe { get; set; }
 
         public int? Id_Usuario { get; set; }
         [ForeignKey("Id_Usuario")]

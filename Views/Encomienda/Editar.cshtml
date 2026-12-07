@@ -128,11 +128,17 @@
                 </div>
                 <div class="card-body">
                     <div class="row g-3">
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <label asp-for="Descripcion" class="form-label text-muted small"></label>
                             <input  asp-for="Descripcion" class="form-control bg-secondary border-0 text-white"
                                    placeholder="Ej: Ropa, documentos, electrodoméstico...">
                             <span asp-validation-for="Descripcion" class="text-danger small"></span>
+                        </div>
+                        <div class="col-md-2">
+                            <label asp-for="CantidadPaquetes" class="form-label text-info small">Cant. Paquetes</label>
+                            <input  asp-for="CantidadPaquetes" type="number" step="1" min="1" max="999"
+                                   class="form-control bg-secondary border-0 text-white fw-bold">
+                            <span asp-validation-for="CantidadPaquetes" class="text-danger small"></span>
                         </div>
                         <div class="col-md-3">
                             <label asp-for="PesoKg" class="form-label text-muted small"></label>

@@ -10,6 +10,9 @@
             <p class="text-muted mb-0">Panel gerencial — todas las encomiendas del sistema</p>
         </div>
         <div class="d-flex gap-2">
+            <a asp-controller="Encomienda" asp-action="Escaneo" class="btn btn-success btn-sm fw-bold">
+                <i class="fa-solid fa-barcode me-1"></i> Escáner Oficina / Entrega
+            </a>
             <a asp-controller="Encomienda" asp-action="Rastrear" class="btn btn-outline-info btn-sm fw-bold">
                 <i class="fa-solid fa-magnifying-glass me-1"></i> Rastrear
             </a>
@@ -79,6 +82,7 @@
                     <option value="Todos" selected="@(ViewBag.EstadoFiltro == "Todos")">Todos</option>
                     <option value="Registrado" selected="@(ViewBag.EstadoFiltro == "Registrado")">Registrado</option>
                     <option value="En transito" selected="@(ViewBag.EstadoFiltro == "En transito")">En tránsito</option>
+                    <option value="En oficina" selected="@(ViewBag.EstadoFiltro == "En oficina")">En oficina</option>
                     <option value="Entregado" selected="@(ViewBag.EstadoFiltro == "Entregado")">Entregado</option>
                     <option value="No reclamado" selected="@(ViewBag.EstadoFiltro == "No reclamado")">No reclamado</option>
                     <option value="Anulado" selected="@(ViewBag.EstadoFiltro == "Anulado")">Anulado</option>
@@ -133,6 +137,7 @@
                             var badgeColor = enc.Estado switch {
                                 "Registrado"   => "bg-secondary",
                                 "En transito"  => "bg-info text-dark",
+                                "En oficina"   => "bg-primary",
                                 "Entregado"    => "bg-success",
                                 "No reclamado" => "bg-danger",
                                 "Anulado"      => "bg-dark border border-secondary",
@@ -156,7 +161,13 @@
                                     else { <span class="text-muted">-</span> }
                                 </td>
                                 <td class="fw-bold text-success">S/ @enc.PrecioEnvio.ToString("N2")</td>
-                                <td><span class="badge @badgeColor">@enc.Estado</span></td>
+                                <td>
+                                    <span class="badge @badgeColor">@enc.Estado</span>
+                                    @if (!string.IsNullOrWhiteSpace(enc.OficinaActual))
+                                    {
+                                        <small class="d-block text-info mt-1"><i class="fa-solid fa-building me-1"></i>@enc.OficinaActual</small>
+                                    }
+                                </td>
                                 <td><small class="text-muted">@(enc.UsuarioRegistro?.Name ?? "-")</small></td>
                                 <td><small class="text-muted">@enc.FechaRegistro.ToString("dd/MM/yy HH:mm")</small></td>
                                 <td class="text-end">
@@ -171,7 +182,7 @@
                 </table>
             </div>
             <div class="p-3 border-top border-secondary d-flex justify-content-between align-items-center">
-                <small class="text-muted">@Model.Count() encomienda(s) | Entregadas: @Model.Count(e => e.Estado == "Entregado") | Pendientes: @Model.Count(e => e.Estado is "Registrado" or "En transito")</small>
+                <small class="text-muted">@Model.Count() encomienda(s) | Entregadas: @Model.Count(e => e.Estado == "Entregado") | Pendientes: @Model.Count(e => e.Estado is "Registrado" or "En transito" or "En oficina")</small>
                 <strong class="text-warning">Total: S/ @Model.Where(e => e.Estado != "Anulado").Sum(e => e.PrecioEnvio).ToString("N2")</strong>
             </div>
         }

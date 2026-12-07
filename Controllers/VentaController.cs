@@ -874,103 +874,13 @@ var emailUsuario = User.FindFirstValue(ClaimTypes.Email);
             string numeroCorrelativo = venta.Id_Venta.ToString("D8");
             string idComprobante = $"{serie}-{numeroCorrelativo}";
             string rucEmisor = "20600308883";
-            string razonSocialEmisor = "TOURS CHOTA EXPRESS S.A.C.";
 
-            decimal subtotal = Math.Round(venta.PrecioPagado / 1.18m, 2);
-            decimal igv = venta.PrecioPagado - subtotal;
+            string xmlSinFirmar = _sunatService.GenerarXmlUbl21(venta);
+            var (xmlFirmado, _) = _sunatService.FirmarXmlConCertificado(xmlSinFirmar);
 
-            string docReceptor = esFactura ? (venta.RucEmpresa ?? "20000000001") : venta.ObjetoPasajero!.NumeroDocumento;
-            string tipoDocReceptor = esFactura ? "6" : (venta.ObjetoPasajero!.TipoDocumento == "DNI" ? "1" : "4");
-            string razonReceptor = esFactura ? (venta.RazonSocialEmpresa ?? "EMPRESA CLIENTE") : venta.ObjetoPasajero!.NombreCompleto;
-
-            XNamespace cac = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
-            XNamespace cbc = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
-            XNamespace ext = "urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2";
-
-            var xmlDoc = new XDocument(
-                new XDeclaration("1.0", "UTF-8", "yes"),
-                new XElement("Invoice",
-                    new XAttribute(XNamespace.Xmlns + "cac", cac.NamespaceName),
-                    new XAttribute(XNamespace.Xmlns + "cbc", cbc.NamespaceName),
-                    new XAttribute(XNamespace.Xmlns + "ext", ext.NamespaceName),
-                    new XElement(ext + "UBLExtensions",
-                        new XElement(ext + "UBLExtension",
-                            new XElement(ext + "ExtensionContent",
-                                new XElement("Signature", "SIGNATURE_HASH_TOURS_CHOTA_EXPRESS")
-                            )
-                        )
-                    ),
-                    new XElement(cbc + "UBLVersionID", "2.1"),
-                    new XElement(cbc + "CustomizationID", "2.0"),
-                    new XElement(cbc + "ID", idComprobante),
-                    new XElement(cbc + "IssueDate", venta.FechaVenta.ToString("yyyy-MM-dd")),
-                    new XElement(cbc + "IssueTime", venta.FechaVenta.ToString("HH:mm:ss")),
-                    new XElement(cbc + "InvoiceTypeCode", new XAttribute("listID", "0101"), tipoDocSunat),
-                    new XElement(cbc + "DocumentCurrencyCode", "PEN"),
-
-                    new XElement(cac + "AccountingSupplierParty",
-                        new XElement(cac + "Party",
-                            new XElement(cac + "PartyIdentification",
-                                new XElement(cbc + "ID", new XAttribute("schemeID", "6"), rucEmisor)
-                            ),
-                            new XElement(cac + "PartyLegalEntity",
-                                new XElement(cbc + "RegistrationName", razonSocialEmisor)
-                            )
-                        )
-                    ),
-
-                    new XElement(cac + "AccountingCustomerParty",
-                        new XElement(cac + "Party",
-                            new XElement(cac + "PartyIdentification",
-                                new XElement(cbc + "ID", new XAttribute("schemeID", tipoDocReceptor), docReceptor)
-                            ),
-                            new XElement(cac + "PartyLegalEntity",
-                                new XElement(cbc + "RegistrationName", razonReceptor)
-                            )
-                        )
-                    ),
-
-                    new XElement(cac + "TaxTotal",
-                        new XElement(cbc + "TaxAmount", new XAttribute("currencyID", "PEN"), igv.ToString("0.00")),
-                        new XElement(cac + "TaxSubtotal",
-                            new XElement(cbc + "TaxableAmount", new XAttribute("currencyID", "PEN"), subtotal.ToString("0.00")),
-                            new XElement(cbc + "TaxAmount", new XAttribute("currencyID", "PEN"), igv.ToString("0.00")),
-                            new XElement(cac + "TaxCategory",
-                                new XElement(cac + "TaxScheme",
-                                    new XElement(cbc + "ID", "1000"),
-                                    new XElement(cbc + "Name", "IGV"),
-                                    new XElement(cbc + "TaxTypeCode", "VAT")
-                                )
-                            )
-                        )
-                    ),
-
-                    new XElement(cac + "LegalMonetaryTotal",
-                        new XElement(cbc + "LineExtensionAmount", new XAttribute("currencyID", "PEN"), subtotal.ToString("0.00")),
-                        new XElement(cbc + "TaxInclusiveAmount", new XAttribute("currencyID", "PEN"), venta.PrecioPagado.ToString("0.00")),
-                        new XElement(cbc + "PayableAmount", new XAttribute("currencyID", "PEN"), venta.PrecioPagado.ToString("0.00"))
-                    ),
-
-                    new XElement(cac + "InvoiceLine",
-                        new XElement(cbc + "ID", "1"),
-                        new XElement(cbc + "InvoicedQuantity", new XAttribute("unitCode", "ZZ"), "1"),
-                        new XElement(cbc + "LineExtensionAmount", new XAttribute("currencyID", "PEN"), subtotal.ToString("0.00")),
-                        new XElement(cac + "Item",
-                            new XElement(cbc + "Description", $"SERVICIO DE TRANSPORTE DE PASAJEROS: {(venta.ObjetoViaje?.ObjetoRuta?.Origen ?? "ORIGEN")} A {(venta.ObjetoViaje?.ObjetoRuta?.Destino ?? "DESTINO")} - ASIENTO {venta.NumeroAsiento} - BUS {(venta.ObjetoViaje?.ObjetoBus?.Placa ?? venta.ObjetoViaje?.PlacaVehiculo ?? "S/P")}")
-                        ),
-                        new XElement(cac + "Price",
-                            new XElement(cbc + "PriceAmount", new XAttribute("currencyID", "PEN"), subtotal.ToString("0.00"))
-                        )
-                    )
-                )
-            );
-
-            var stream = new MemoryStream();
-            xmlDoc.Save(stream);
-            stream.Position = 0;
-
+            var bytes = new UTF8Encoding(false).GetBytes(xmlFirmado);
             string fileName = $"{rucEmisor}-{tipoDocSunat}-{idComprobante}.xml";
-            return File(stream, "application/xml", fileName);
+            return File(bytes, "application/xml", fileName);
         }
 
         [HttpGet]

@@ -2,16 +2,20 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
-using System.Security.Cryptography.Xml;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
-using System.Xml;
 using System.Xml.Linq;
+using GasperSoft.SUNAT;
+using GasperSoft.SUNAT.DTO;
+using GasperSoft.SUNAT.DTO.CPE;
+using GasperSoft.SUNAT.UBL.V2;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -35,6 +39,9 @@ namespace SistemaChotaExpress.Services
 
     public class SunatService
     {
+        private static readonly UTF8Encoding Utf8SinBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        private const string SignatureId = "SignatureSP";
+
         private readonly IConfiguration _config;
         private readonly ILogger<SunatService> _logger;
         private readonly IWebHostEnvironment _env;
@@ -62,7 +69,7 @@ namespace SistemaChotaExpress.Services
 
                 if (conexionDirecta)
                 {
-                    _logger.LogInformation("Iniciando transmisión DIRECTA a SUNAT (Costo S/ 0.00) para venta #{VentaId}...", venta.Id_Venta);
+                    _logger.LogInformation("Iniciando transmisión DIRECTA a SUNAT para venta #{VentaId}...", venta.Id_Venta);
                     return await EnviarDirectoASunatAsync(venta);
                 }
 
@@ -76,8 +83,10 @@ namespace SistemaChotaExpress.Services
                 }
 
                 resultado.XmlPath = await GenerarYGuardarXmlAsync(venta);
-                resultado.Exito = true;
-                resultado.Mensaje = "XML UBL 2.1 generado y guardado localmente.";
+                resultado.Exito = !string.IsNullOrEmpty(resultado.XmlPath);
+                resultado.Mensaje = resultado.Exito
+                    ? "XML UBL 2.1 generado y guardado localmente."
+                    : "No se pudo generar el XML UBL 2.1.";
                 return resultado;
             }
             catch (Exception ex)
@@ -96,21 +105,27 @@ namespace SistemaChotaExpress.Services
             string modo = _config["Sunat:Modo"] ?? "Beta";
             bool esBeta = modo.Equals("Beta", StringComparison.OrdinalIgnoreCase);
 
-            string rucEmisor = _config["Sunat:Ruc"] ?? "20600308883";
-            string usuarioSol = _config["Sunat:UsuarioSol"] ?? (esBeta ? "MODDATOS" : "FACTURADOR");
+            string rucEmisor = (_config["Sunat:Ruc"] ?? "20600308883").Trim();
+            string usuarioSol = (_config["Sunat:UsuarioSol"] ?? (esBeta ? "MODDATOS" : "FACTURADOR")).Trim();
             string claveSol = _config["Sunat:ClaveSol"] ?? (esBeta ? "moddatos" : "");
 
             string endpoint = esBeta
                 ? (_config["Sunat:BetaEndpoint"] ?? "https://e-beta.sunat.gob.pe/ol-ti-itcpfegem-beta/billService")
                 : (_config["Sunat:ProduccionEndpoint"] ?? "https://e-factura.sunat.gob.pe/ol-ti-itcpfegem/billService");
 
-            bool esFactura = venta.TipoComprobante == "Factura";
-            string tipoDoc = esFactura ? "01" : "03";
-            string serie = esFactura ? "F001" : "B001";
-            string correlativo = venta.Id_Venta.ToString("D8");
-            string nombreBase = $"{rucEmisor}-{tipoDoc}-{serie}-{correlativo}";
+            var (cpe, emisor) = ConstruirCpeYEmisor(venta, rucEmisor);
+            var erroresValidacion = ValidarCpe(cpe);
+            if (erroresValidacion.Count > 0)
+            {
+                resultado.Exito = false;
+                resultado.Mensaje = "Error de validación SUNAT: " + string.Join(" | ", erroresValidacion);
+                _logger.LogWarning("Validación SUNAT fallida para venta {VentaId}: {Mensaje}", venta.Id_Venta, resultado.Mensaje);
+                return resultado;
+            }
 
-            string xmlOriginal = GenerarXmlUbl21(venta);
+            string nombreBase = $"{emisor.ruc}-{cpe.tipoDocumento}-{cpe.serie}-{cpe.numero:D8}";
+            var invoice = FacturaBoleta.GetDocumento(cpe, emisor, padNumeroConCeros: true, signature: SignatureId);
+            string xmlOriginal = XmlUtil.Serializar(invoice, Utf8SinBom);
 
             var (xmlFirmado, digestValue) = FirmarXmlConCertificado(xmlOriginal);
             resultado.DigestValue = digestValue;
@@ -118,22 +133,10 @@ namespace SistemaChotaExpress.Services
 
             string comprobantesDir = ObtenerDirectorio("Sunat:XmlOutputPath", "App_Data/Comprobantes");
             string xmlPath = Path.Combine(comprobantesDir, $"{nombreBase}.xml");
-            await File.WriteAllTextAsync(xmlPath, xmlFirmado, Encoding.UTF8);
+            await File.WriteAllTextAsync(xmlPath, xmlFirmado, Utf8SinBom);
             resultado.XmlPath = xmlPath;
 
-            byte[] zipBytes;
-            using (var memoryStream = new MemoryStream())
-            {
-                using (var archive = new ZipArchive(memoryStream, ZipArchiveMode.Create, true))
-                {
-                    var zipEntry = archive.CreateEntry($"{nombreBase}.xml", CompressionLevel.Optimal);
-                    using var entryStream = zipEntry.Open();
-                    byte[] xmlBytes = Encoding.UTF8.GetBytes(xmlFirmado);
-                    await entryStream.WriteAsync(xmlBytes, 0, xmlBytes.Length);
-                }
-                zipBytes = memoryStream.ToArray();
-            }
-
+            byte[] zipBytes = XmlUtil.Comprimir(xmlFirmado, $"{nombreBase}.xml", Utf8SinBom);
             string zipPath = Path.Combine(comprobantesDir, $"{nombreBase}.zip");
             await File.WriteAllBytesAsync(zipPath, zipBytes);
             resultado.ZipPath = zipPath;
@@ -146,7 +149,7 @@ namespace SistemaChotaExpress.Services
 
             var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
             {
-                Content = new StringContent(soapEnvelope, Encoding.UTF8, "text/xml")
+                Content = new StringContent(soapEnvelope, Utf8SinBom, "text/xml")
             };
             request.Headers.Add("SOAPAction", "sendBill");
 
@@ -159,13 +162,13 @@ namespace SistemaChotaExpress.Services
             {
                 _logger.LogWarning(ex, "Timeout o error de conexión con servidor SUNAT ({Endpoint})", endpoint);
                 resultado.Exito = true;
-                resultado.Mensaje = $"Comprobante #{correlativo} guardado y firmado localmente. En espera de reintento de envío a SUNAT ({ex.Message}).";
+                resultado.Mensaje = $"Comprobante #{cpe.numero:D8} guardado y firmado localmente. En espera de reintento de envío a SUNAT ({ex.Message}).";
                 return resultado;
             }
 
             string responseBody = await response.Content.ReadAsStringAsync();
 
-            if (response.IsSuccessStatusCode && responseBody.Contains("applicationResponse"))
+            if (response.IsSuccessStatusCode && responseBody.Contains("applicationResponse", StringComparison.OrdinalIgnoreCase))
             {
                 resultado = ProcesarRespuestaCdr(responseBody, nombreBase, resultado);
             }
@@ -179,9 +182,6 @@ namespace SistemaChotaExpress.Services
 
         public (string XmlFirmado, string DigestValue) FirmarXmlConCertificado(string xmlString)
         {
-            var xmlDoc = new XmlDocument { PreserveWhitespace = true };
-            xmlDoc.LoadXml(xmlString);
-
             X509Certificate2? cert = ObtenerCertificadoDigital();
 
             if (cert == null)
@@ -191,52 +191,8 @@ namespace SistemaChotaExpress.Services
                 cert = req.CreateSelfSigned(DateTimeOffset.Now.AddDays(-1), DateTimeOffset.Now.AddYears(3));
             }
 
-            var signedXml = new SignedXml(xmlDoc)
-            {
-                SigningKey = cert.GetRSAPrivateKey()
-            };
-            signedXml.Signature.Id = "SignatureSP";
-
-            var reference = new Reference
-            {
-                Uri = "",
-                DigestMethod = "http://www.w3.org/2001/04/xmlenc#sha256"
-            };
-
-            var env = new XmlDsigEnvelopedSignatureTransform();
-            reference.AddTransform(env);
-            signedXml.AddReference(reference);
-
-            var keyInfo = new KeyInfo();
-            keyInfo.AddClause(new KeyInfoX509Data(cert));
-            signedXml.KeyInfo = keyInfo;
-
-            signedXml.ComputeSignature();
-
-            XmlElement xmlDigitalSignature = signedXml.GetXml();
-
-            var nsManager = new XmlNamespaceManager(xmlDoc.NameTable);
-            nsManager.AddNamespace("ext", "urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2");
-            var extensionContent = xmlDoc.SelectSingleNode("//ext:ExtensionContent", nsManager);
-
-            if (extensionContent != null)
-            {
-                extensionContent.RemoveAll();
-                extensionContent.AppendChild(xmlDoc.ImportNode(xmlDigitalSignature, true));
-            }
-            else
-            {
-                xmlDoc.DocumentElement?.AppendChild(xmlDoc.ImportNode(xmlDigitalSignature, true));
-            }
-
-            string digestValue = "";
-            var digestNode = xmlDigitalSignature.GetElementsByTagName("DigestValue");
-            if (digestNode.Count > 0)
-            {
-                digestValue = digestNode[0]?.InnerText ?? "";
-            }
-
-            return (xmlDoc.OuterXml, digestValue);
+            string xmlFirmado = XmlUtil.FirmarXml(xmlString, cert, out string digestValue, SignatureId, Utf8SinBom);
+            return (xmlFirmado, digestValue);
         }
 
         private X509Certificate2? ObtenerCertificadoDigital()
@@ -248,13 +204,14 @@ namespace SistemaChotaExpress.Services
 
                 if (!string.IsNullOrWhiteSpace(certPath))
                 {
-                    string fullPath = Path.IsPathRooted(certPath)
-                        ? certPath
-                        : Path.Combine(_env.ContentRootPath, certPath);
-
-                    if (File.Exists(fullPath))
+                    string? resolvedPath = ResolverRutaArchivo(certPath);
+                    if (resolvedPath != null)
                     {
-                        return new X509Certificate2(fullPath, certPass, X509KeyStorageFlags.MachineKeySet | X509KeyStorageFlags.Exportable);
+                        var flags = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
+                            ? X509KeyStorageFlags.Exportable
+                            : X509KeyStorageFlags.EphemeralKeySet;
+
+                        return X509CertificateLoader.LoadPkcs12FromFile(resolvedPath, certPass, flags);
                     }
                 }
             }
@@ -262,6 +219,22 @@ namespace SistemaChotaExpress.Services
             {
                 _logger.LogWarning("No se pudo cargar certificado físico SUNAT: {Message}", ex.Message);
             }
+
+            return null;
+        }
+
+        private string? ResolverRutaArchivo(string path)
+        {
+            if (Path.IsPathRooted(path))
+                return File.Exists(path) ? path : null;
+
+            string enContentRoot = Path.Combine(_env.ContentRootPath, path);
+            if (File.Exists(enContentRoot))
+                return enContentRoot;
+
+            string enBaseDir = Path.Combine(AppContext.BaseDirectory, path);
+            if (File.Exists(enBaseDir))
+                return enBaseDir;
 
             return null;
         }
@@ -290,13 +263,14 @@ namespace SistemaChotaExpress.Services
         {
             try
             {
-                int startIndex = soapResponse.IndexOf("<applicationResponse>") + "<applicationResponse>".Length;
-                int endIndex = soapResponse.IndexOf("</applicationResponse>");
+                var soapDoc = XDocument.Parse(soapResponse);
+                string? cdrBase64 = soapDoc.Descendants()
+                    .FirstOrDefault(e => e.Name.LocalName == "applicationResponse")
+                    ?.Value;
 
-                if (startIndex >= 0 && endIndex > startIndex)
+                if (!string.IsNullOrWhiteSpace(cdrBase64))
                 {
-                    string cdrBase64 = soapResponse.Substring(startIndex, endIndex - startIndex);
-                    byte[] cdrZipBytes = Convert.FromBase64String(cdrBase64);
+                    byte[] cdrZipBytes = Convert.FromBase64String(cdrBase64.Trim());
 
                     string cdrDir = ObtenerDirectorio("Sunat:CdrOutputPath", "App_Data/Cdr");
                     string cdrZipPath = Path.Combine(cdrDir, $"R-{nombreBase}.zip");
@@ -314,18 +288,17 @@ namespace SistemaChotaExpress.Services
                                 string cdrXml = reader.ReadToEnd();
 
                                 var cdrDoc = XDocument.Parse(cdrXml);
-                                XNamespace cac = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
                                 XNamespace cbc = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
 
                                 string? codRespuesta = cdrDoc.Descendants(cbc + "ResponseCode").FirstOrDefault()?.Value;
                                 string? descripcion = cdrDoc.Descendants(cbc + "Description").FirstOrDefault()?.Value;
 
                                 resultado.CodigoRespuesta = codRespuesta ?? "0";
-                                resultado.Exito = (codRespuesta == "0");
+                                resultado.Exito = codRespuesta == "0";
                                 resultado.Mensaje = descripcion ?? "Comprobante aceptado por SUNAT (CDR recibido).";
 
                                 string cdrXmlPath = Path.Combine(cdrDir, entry.Name);
-                                File.WriteAllText(cdrXmlPath, cdrXml, Encoding.UTF8);
+                                File.WriteAllText(cdrXmlPath, cdrXml, Utf8SinBom);
                                 break;
                             }
                         }
@@ -354,11 +327,14 @@ namespace SistemaChotaExpress.Services
             resultado.Exito = false;
             try
             {
-                if (soapResponse.Contains("<faultstring>"))
+                var doc = XDocument.Parse(soapResponse);
+                string? faultCode = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "faultcode")?.Value;
+                string? faultString = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "faultstring")?.Value;
+
+                if (!string.IsNullOrWhiteSpace(faultString))
                 {
-                    int start = soapResponse.IndexOf("<faultstring>") + "<faultstring>".Length;
-                    int end = soapResponse.IndexOf("</faultstring>");
-                    resultado.Mensaje = "Respuesta SUNAT: " + soapResponse.Substring(start, end - start);
+                    resultado.CodigoRespuesta = faultCode;
+                    resultado.Mensaje = "Respuesta SUNAT: " + faultString;
                 }
                 else
                 {
@@ -394,18 +370,19 @@ namespace SistemaChotaExpress.Services
             try
             {
                 string xmlContent = GenerarXmlUbl21(venta);
+                var (xmlFirmado, _) = FirmarXmlConCertificado(xmlContent);
                 string outputPath = ObtenerDirectorio("Sunat:XmlOutputPath", "App_Data/Comprobantes");
 
                 bool esFactura = venta.TipoComprobante == "Factura";
                 string serie = esFactura ? "F001" : "B001";
                 string tipoDoc = esFactura ? "01" : "03";
                 string correlativo = venta.Id_Venta.ToString("D8");
-                string ruc = _config["Sunat:Ruc"] ?? "20600308883";
+                string ruc = (_config["Sunat:Ruc"] ?? "20600308883").Trim();
 
                 string fileName = $"{ruc}-{tipoDoc}-{serie}-{correlativo}.xml";
                 string filePath = Path.Combine(outputPath, fileName);
 
-                await File.WriteAllTextAsync(filePath, xmlContent, Encoding.UTF8);
+                await File.WriteAllTextAsync(filePath, xmlFirmado, Utf8SinBom);
                 _logger.LogInformation("XML SUNAT guardado: {FilePath}", filePath);
 
                 return filePath;
@@ -419,196 +396,151 @@ namespace SistemaChotaExpress.Services
 
         public string GenerarXmlUbl21(Venta venta)
         {
+            string rucEmisor = (_config["Sunat:Ruc"] ?? "20600308883").Trim();
+            var (cpe, emisor) = ConstruirCpeYEmisor(venta, rucEmisor);
+            var invoice = FacturaBoleta.GetDocumento(cpe, emisor, padNumeroConCeros: true, signature: SignatureId);
+            return XmlUtil.Serializar(invoice, Utf8SinBom);
+        }
+
+        private (CPEType Cpe, EmisorType Emisor) ConstruirCpeYEmisor(Venta venta, string rucEmisor)
+        {
             bool esFactura = venta.TipoComprobante == "Factura";
             string serie = esFactura ? "F001" : "B001";
             string tipoDocSunat = esFactura ? "01" : "03";
-            string numeroCorrelativo = venta.Id_Venta.ToString("D8");
-            string idComprobante = $"{serie}-{numeroCorrelativo}";
-            string rucEmisor = _config["Sunat:Ruc"] ?? "20600308883";
-            string razonSocialEmisor = _config["Sunat:RazonSocial"] ?? "TOURS CHOTA EXPRESS S.A.C.";
-            string nombreComercialEmisor = _config["Sunat:NombreComercial"] ?? "CHOTA EXPRESS";
-            string direccionEmisor = _config["Sunat:Direccion"] ?? "CAL. SARA MACDOUGALL NRO. 218 BAR. SAN JOSE - CHOTA - CAJAMARCA";
+            int numeroCorrelativo = venta.Id_Venta > 0 ? venta.Id_Venta : 1;
 
-            decimal subtotal = Math.Round(venta.PrecioPagado / 1.18m, 2);
-            decimal igv = venta.PrecioPagado - subtotal;
+            var emisor = new EmisorType
+            {
+                ruc = rucEmisor,
+                razonSocial = (_config["Sunat:RazonSocial"] ?? "TOURS CHOTA EXPRESS S.A.C.").Trim(),
+                nombreComercial = (_config["Sunat:NombreComercial"] ?? "CHOTA EXPRESS").Trim(),
+                codigoUbigeo = (_config["Sunat:Ubigeo"] ?? "060401").Trim(),
+                direccion = (_config["Sunat:Direccion"] ?? "CAL. SARA MACDOUGALL NRO. 218 BAR. SAN JOSE").Trim(),
+                departamento = (_config["Sunat:Departamento"] ?? "CAJAMARCA").Trim(),
+                provincia = (_config["Sunat:Provincia"] ?? "CHOTA").Trim(),
+                distrito = (_config["Sunat:Distrito"] ?? "CHOTA").Trim()
+            };
 
-            string docReceptor = esFactura
-                ? (venta.RucEmpresa ?? "20000000001")
-                : (venta.ObjetoPasajero?.NumeroDocumento ?? "00000000");
-            string tipoDocReceptor = esFactura ? "6" : (venta.ObjetoPasajero?.TipoDocumento == "DNI" ? "1" : "4");
-            string razonReceptor = esFactura
-                ? (venta.RazonSocialEmpresa ?? "EMPRESA CLIENTE")
-                : (venta.ObjetoPasajero?.NombreCompleto ?? "CLIENTE GENERAL");
+            decimal total = Math.Round(venta.PrecioPagado, 2);
+            decimal valorVenta = Math.Round(total / 1.18m, 2);
+            decimal igv = total - valorVenta;
+            decimal valorUnitario = Math.Round(total / 1.18m, 10);
 
-            string descripcionServicio = $"SERVICIO DE TRANSPORTE DE PASAJEROS: " +
-                $"{(venta.ObjetoViaje?.ObjetoRuta?.Origen ?? "ORIGEN")} A " +
-                $"{(venta.ObjetoViaje?.ObjetoRuta?.Destino ?? "DESTINO")} - " +
-                $"ASIENTO {venta.NumeroAsiento} - " +
-                $"BUS {(venta.ObjetoViaje?.ObjetoBus?.Placa ?? venta.ObjetoViaje?.PlacaVehiculo ?? "S/P")}";
+            var adquirente = ConstruirAdquirente(venta, esFactura, total);
 
-            XNamespace ns = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2";
-            XNamespace cac = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
-            XNamespace cbc = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
-            XNamespace ext = "urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2";
+            string origen = (venta.ObjetoViaje?.ObjetoRuta?.Origen ?? "ORIGEN").Trim();
+            string destino = (venta.ObjetoViaje?.ObjetoRuta?.Destino ?? "DESTINO").Trim();
+            string placa = (venta.ObjetoViaje?.ObjetoBus?.Placa ?? venta.ObjetoViaje?.PlacaVehiculo ?? "S/P").Trim();
 
-            var invoiceElement = new XElement(ns + "Invoice",
-                new XAttribute(XNamespace.Xmlns + "cac", cac.NamespaceName),
-                new XAttribute(XNamespace.Xmlns + "cbc", cbc.NamespaceName),
-                new XAttribute(XNamespace.Xmlns + "ext", ext.NamespaceName),
-                new XElement(ext + "UBLExtensions",
-                    new XElement(ext + "UBLExtension",
-                        new XElement(ext + "ExtensionContent")
-                    )
-                ),
-                new XElement(cbc + "UBLVersionID", "2.1"),
-                new XElement(cbc + "CustomizationID", "2.0"),
-                new XElement(cbc + "ID", idComprobante),
-                new XElement(cbc + "IssueDate", venta.FechaVenta.ToString("yyyy-MM-dd")),
-                new XElement(cbc + "IssueTime", venta.FechaVenta.ToString("HH:mm:ss")),
-                new XElement(cbc + "InvoiceTypeCode", new XAttribute("listID", "0101"), tipoDocSunat),
-                new XElement(cbc + "Note", new XAttribute("languageLocaleID", "1000"), NumeroALetrasHelper.Convertir(venta.PrecioPagado)),
-                new XElement(cbc + "DocumentCurrencyCode", "PEN"),
+            string descripcionServicio = $"SERVICIO DE TRANSPORTE DE PASAJEROS: {origen} A {destino} - ASIENTO {venta.NumeroAsiento} - BUS {placa}";
 
-                new XElement(cac + "Signature",
-                    new XElement(cbc + "ID", "SignatureSP"),
-                    new XElement(cac + "SignatoryParty",
-                        new XElement(cac + "PartyIdentification",
-                            new XElement(cbc + "ID", rucEmisor)
-                        ),
-                        new XElement(cac + "PartyName",
-                            new XElement(cbc + "Name", razonSocialEmisor)
-                        )
-                    ),
-                    new XElement(cac + "DigitalSignatureAttachment",
-                        new XElement(cac + "ExternalReference",
-                            new XElement(cbc + "URI", "#SignatureSP")
-                        )
-                    )
-                ),
+            var detalle = new ItemCPEType
+            {
+                codigoProducto = "78111802",
+                codigoProductoSunat = "78111802",
+                nombre = descripcionServicio,
+                unidadMedida = "ZZ",
+                cantidad = 1,
+                valorVentaUnitario = valorUnitario,
+                precioVentaUnitario = total,
+                valorVenta = valorVenta,
+                montoBaseIGV = valorVenta,
+                montoIGV = igv,
+                tasaIGV = 18m,
+                codAfectacionIGV = "10",
+                sumatoriaImpuestos = igv
+            };
 
-                new XElement(cac + "AccountingSupplierParty",
-                    new XElement(cac + "Party",
-                        new XElement(cac + "PartyIdentification",
-                            new XElement(cbc + "ID", new XAttribute("schemeID", "6"), rucEmisor)
-                        ),
-                        new XElement(cac + "PartyName",
-                            new XElement(cbc + "Name", nombreComercialEmisor)
-                        ),
-                        new XElement(cac + "PartyLegalEntity",
-                            new XElement(cbc + "RegistrationName", razonSocialEmisor),
-                            new XElement(cac + "RegistrationAddress",
-                                new XElement(cbc + "ID", "060401"),
-                                new XElement(cbc + "AddressTypeCode", "0000"),
-                                new XElement(cbc + "CityName", "CHOTA"),
-                                new XElement(cbc + "CountrySubentity", "CAJAMARCA"),
-                                new XElement(cbc + "District", "CHOTA"),
-                                new XElement(cac + "AddressLine",
-                                    new XElement(cbc + "Line", direccionEmisor)
-                                ),
-                                new XElement(cac + "Country",
-                                    new XElement(cbc + "IdentificationCode", "PE")
-                                )
-                            )
-                        )
-                    )
-                ),
+            var cpe = new CPEType
+            {
+                codigoTipoOperacion = "0101",
+                codigoEstablecimiento = "0000",
+                fechaEmision = venta.FechaVenta.Date,
+                horaEmision = venta.FechaVenta.ToString("HH:mm:ss"),
+                tipoDocumento = tipoDocSunat,
+                serie = serie,
+                numero = numeroCorrelativo,
+                adquirente = adquirente,
+                detalles = new List<ItemCPEType> { detalle },
+                codMoneda = "PEN",
+                totalOperacionesGravadas = valorVenta,
+                sumatoriaIGV = igv,
+                sumatoriaImpuestos = igv,
+                valorVenta = valorVenta,
+                precioVenta = total,
+                importeTotal = total,
+                importeTotalLetras = NumeroALetrasHelper.Convertir(total),
+                informacionPago = esFactura
+                    ? new InformacionPagoType { formaPago = FormaPagoType.Contado }
+                    : null
+            };
 
-                new XElement(cac + "AccountingCustomerParty",
-                    new XElement(cac + "Party",
-                        new XElement(cac + "PartyIdentification",
-                            new XElement(cbc + "ID", new XAttribute("schemeID", tipoDocReceptor), docReceptor)
-                        ),
-                        new XElement(cac + "PartyLegalEntity",
-                            new XElement(cbc + "RegistrationName", razonReceptor)
-                        )
-                    )
-                )
-            );
+            return (cpe, emisor);
+        }
 
+        private static InfoPersonaType ConstruirAdquirente(Venta venta, bool esFactura, decimal total)
+        {
             if (esFactura)
             {
-                invoiceElement.Add(
-                    new XElement(cac + "PaymentTerms",
-                        new XElement(cbc + "ID", "FormaPago"),
-                        new XElement(cbc + "PaymentMeansID", "Contado")
-                    )
-                );
+                string rucCliente = (venta.RucEmpresa ?? "").Trim();
+                string razonCliente = (venta.RazonSocialEmpresa ?? "EMPRESA CLIENTE").Trim();
+                if (razonCliente.Length < 3) razonCliente = "EMPRESA CLIENTE";
+
+                return new InfoPersonaType
+                {
+                    tipoDocumentoIdentificacion = "6",
+                    numeroDocumentoIdentificacion = rucCliente,
+                    nombre = razonCliente,
+                    direccion = string.IsNullOrWhiteSpace(venta.DireccionEmpresa) ? null : venta.DireccionEmpresa.Trim()
+                };
             }
 
-            invoiceElement.Add(
-                new XElement(cac + "TaxTotal",
-                    new XElement(cbc + "TaxAmount", new XAttribute("currencyID", "PEN"), igv.ToString("0.00")),
-                    new XElement(cac + "TaxSubtotal",
-                        new XElement(cbc + "TaxableAmount", new XAttribute("currencyID", "PEN"), subtotal.ToString("0.00")),
-                        new XElement(cbc + "TaxAmount", new XAttribute("currencyID", "PEN"), igv.ToString("0.00")),
-                        new XElement(cac + "TaxCategory",
-                            new XElement(cac + "TaxScheme",
-                                new XElement(cbc + "ID", "1000"),
-                                new XElement(cbc + "Name", "IGV"),
-                                new XElement(cbc + "TaxTypeCode", "VAT")
-                            )
-                        )
-                    )
-                ),
+            string rawTipo = (venta.ObjetoPasajero?.TipoDocumento ?? "DNI").Trim().ToUpperInvariant();
+            string rawNum = (venta.ObjetoPasajero?.NumeroDocumento ?? "").Trim();
+            string nombre = (venta.ObjetoPasajero?.NombreCompleto ?? "CLIENTE GENERAL").Trim();
+            if (nombre.Length < 3) nombre = "CLIENTE GENERAL";
 
-                new XElement(cac + "LegalMonetaryTotal",
-                    new XElement(cbc + "LineExtensionAmount", new XAttribute("currencyID", "PEN"), subtotal.ToString("0.00")),
-                    new XElement(cbc + "TaxInclusiveAmount", new XAttribute("currencyID", "PEN"), venta.PrecioPagado.ToString("0.00")),
-                    new XElement(cbc + "PayableAmount", new XAttribute("currencyID", "PEN"), venta.PrecioPagado.ToString("0.00"))
-                ),
-
-                new XElement(cac + "InvoiceLine",
-                    new XElement(cbc + "ID", "1"),
-                    new XElement(cbc + "InvoicedQuantity", new XAttribute("unitCode", "ZZ"), "1"),
-                    new XElement(cbc + "LineExtensionAmount", new XAttribute("currencyID", "PEN"), subtotal.ToString("0.00")),
-                    new XElement(cac + "PricingReference",
-                        new XElement(cac + "AlternativeConditionPrice",
-                            new XElement(cbc + "PriceAmount", new XAttribute("currencyID", "PEN"), venta.PrecioPagado.ToString("0.00")),
-                            new XElement(cbc + "PriceTypeCode", "01")
-                        )
-                    ),
-                    new XElement(cac + "TaxTotal",
-                        new XElement(cbc + "TaxAmount", new XAttribute("currencyID", "PEN"), igv.ToString("0.00")),
-                        new XElement(cac + "TaxSubtotal",
-                            new XElement(cbc + "TaxableAmount", new XAttribute("currencyID", "PEN"), subtotal.ToString("0.00")),
-                            new XElement(cbc + "TaxAmount", new XAttribute("currencyID", "PEN"), igv.ToString("0.00")),
-                            new XElement(cac + "TaxCategory",
-                                new XElement(cbc + "Percent", "18.00"),
-                                new XElement(cbc + "TaxExemptionReasonCode", "10"),
-                                new XElement(cac + "TaxScheme",
-                                    new XElement(cbc + "ID", "1000"),
-                                    new XElement(cbc + "Name", "IGV"),
-                                    new XElement(cbc + "TaxTypeCode", "VAT")
-                                )
-                            )
-                        )
-                    ),
-                    new XElement(cac + "Item",
-                        new XElement(cbc + "Description", descripcionServicio),
-                        new XElement(cac + "SellersItemIdentification",
-                            new XElement(cbc + "ID", "78111802")
-                        )
-                    ),
-                    new XElement(cac + "Price",
-                        new XElement(cbc + "PriceAmount", new XAttribute("currencyID", "PEN"), subtotal.ToString("0.00"))
-                    )
-                )
-            );
-
-            var xmlDoc = new XDocument(new XDeclaration("1.0", "UTF-8", "no"), invoiceElement);
-
-            var settings = new XmlWriterSettings
+            string tipoSunat = rawTipo switch
             {
-                Encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
-                Indent = false,
-                OmitXmlDeclaration = false
+                "DNI" => "1",
+                "RUC" => "6",
+                "CE" => "4",
+                "PASAPORTE" => "7",
+                _ => "-"
             };
-            using var stream = new MemoryStream();
-            using (var writer = XmlWriter.Create(stream, settings))
+
+            if (tipoSunat == "1" && !Validaciones.IsValidDni(rawNum))
             {
-                xmlDoc.Save(writer);
+                if (total < 700m)
+                {
+                    tipoSunat = "-";
+                    rawNum = string.IsNullOrWhiteSpace(rawNum) ? "00000000" : rawNum;
+                }
             }
-            return Encoding.UTF8.GetString(stream.ToArray());
+            else if (tipoSunat == "-" && string.IsNullOrWhiteSpace(rawNum))
+            {
+                rawNum = "00000000";
+            }
+
+            return new InfoPersonaType
+            {
+                tipoDocumentoIdentificacion = tipoSunat,
+                numeroDocumentoIdentificacion = rawNum,
+                nombre = nombre
+            };
+        }
+
+        private static List<string> ValidarCpe(CPEType cpe)
+        {
+            var validador = new ValidadorCPE(cpe);
+            validador.OnValidarCatalogoSunat += (_, valor) => !string.IsNullOrWhiteSpace(valor);
+            validador.Validar();
+
+            return validador.Errors
+                .Where(e => !e.codigo.StartsWith("V4", StringComparison.OrdinalIgnoreCase) &&
+                            !e.codigo.StartsWith("S4", StringComparison.OrdinalIgnoreCase))
+                .Select(e => $"{e.codigo}: {e.detalle}")
+                .ToList();
         }
 
         private async Task<SunatEnvioResultado> EnviarANubefactAsync(Venta venta, string url, string token)
